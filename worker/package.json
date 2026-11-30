@@ -13,7 +13,7 @@
                 },
     "dependencies":  {
                          "bcryptjs":  "^2.4.3",
-                         "hono":  "^4.6.9",
+                         "hono":  "^4.13.23",
                          "uuid":  "^9.0.1"
                      },
     "devDependencies":  {
