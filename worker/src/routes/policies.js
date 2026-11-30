@@ -4,9 +4,9 @@ const { requireAuth } = require('../middleware/auth');
 
 const app = new Hono();
 app.use('*', requireAuth);
-app.use('*', require('../permissions').requireModule('policies'));
+const { need } = require('../permissions');
 
-app.get('/', async (c) => {
+app.get('/', need('policies.view'), async (c) => {
   const db = wrap(c.env.DB);
   const policies = await db.prepare('SELECT * FROM policies ORDER BY created_at DESC').all();
   const withCounts = [];
@@ -17,7 +17,7 @@ app.get('/', async (c) => {
   return c.json({ policies: withCounts });
 });
 
-app.get('/:id', async (c) => {
+app.get('/:id', need('policies.view'), async (c) => {
   const db = wrap(c.env.DB);
   const policy = await db.prepare('SELECT * FROM policies WHERE id = ?').get(c.req.param('id'));
   if (!policy) return c.json({ error: 'Policy not found' }, 404);
@@ -29,7 +29,7 @@ app.get('/:id', async (c) => {
   return c.json({ policy, devices });
 });
 
-app.post('/', async (c) => {
+app.post('/', need('policies.create'), async (c) => {
   let body;
   try { body = await c.req.json(); } catch (e) { body = {}; }
   const { name, platform, require_password, require_encryption, auto_lock_minutes } = body || {};
@@ -43,7 +43,7 @@ app.post('/', async (c) => {
   return c.json({ policy }, 201);
 });
 
-app.put('/:id', async (c) => {
+app.put('/:id', need('policies.edit'), async (c) => {
   const db = wrap(c.env.DB);
   const existing = await db.prepare('SELECT * FROM policies WHERE id = ?').get(c.req.param('id'));
   if (!existing) return c.json({ error: 'Policy not found' }, 404);
@@ -65,7 +65,7 @@ app.put('/:id', async (c) => {
   return c.json({ policy });
 });
 
-app.delete('/:id', async (c) => {
+app.delete('/:id', need('policies.delete'), async (c) => {
   const db = wrap(c.env.DB);
   await db.prepare('DELETE FROM policies WHERE id = ?').run(c.req.param('id'));
   return c.json({ ok: true });

@@ -47,6 +47,9 @@ export const api = {
     request('/auth/change-password', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
 
   getUsers: () => request('/users'),
+  getPermissionCatalog: () => request('/users/catalog'),
+  updateDeviceOwner: (id: string | number, owner: string) =>
+    request(`/devices/${id}`, { method: 'PUT', body: JSON.stringify({ owner }) }),
   createUser: (payload: any) => request('/users', { method: 'POST', body: JSON.stringify(payload) }),
   updateUser: (id: number, payload: any) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteUser: (id: number) => request(`/users/${id}`, { method: 'DELETE' }),

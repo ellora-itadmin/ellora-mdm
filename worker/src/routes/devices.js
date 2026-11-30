@@ -4,13 +4,13 @@ const { v4: uuidv4 } = require('uuid');
 const { wrap } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { sweep } = require('../sweep');
-const { requireModule } = require('../permissions');
+const { need, hasPermission } = require('../permissions');
 
 const app = new Hono();
 app.use('*', requireAuth);
 // Overview numbers belong to the Dashboard module; everything else here is the Devices module.
 // Reading needs "view", any change (commands, delete, rollout, policy assignment) needs "manage".
-app.use('*', requireModule((c) => (c.req.path.endsWith('/stats/overview') ? 'dashboard' : 'devices')));
+// Each route below names the exact permission it needs (see permissions.js).
 
 // The new Windows password lives in a pending reset_password command's payload
 // only until the device applies it. It must never be echoed back to the browser.
@@ -25,7 +25,7 @@ function redact(cmd) {
 }
 
 // list with filters
-app.get('/', async (c) => {
+app.get('/', need('devices.view'), async (c) => {
   await sweep(c.env);
   const { platform, status, compliance, q } = c.req.query();
   let sql = 'SELECT * FROM devices WHERE 1=1';
@@ -40,7 +40,7 @@ app.get('/', async (c) => {
   return c.json({ devices: rows });
 });
 
-app.get('/stats/overview', async (c) => {
+app.get('/stats/overview', need('dashboard.view'), async (c) => {
   await sweep(c.env);
   const db = wrap(c.env.DB);
   const total = (await db.prepare('SELECT COUNT(*) c FROM devices').get()).c;
@@ -55,7 +55,7 @@ app.get('/stats/overview', async (c) => {
 
 // Event log for one device, filtered by severity. ?level=critical (default) | error | all
 //   critical = Critical only, error = Critical + Error, all = everything incl. warnings.
-app.get('/:id/events', async (c) => {
+app.get('/:id/events', need('devices.events'), async (c) => {
   const db = wrap(c.env.DB);
   const level = c.req.query('level') || 'critical';
   const levels = level === 'all' ? null : level === 'error' ? ['Critical', 'Error'] : ['Critical'];
@@ -68,7 +68,7 @@ app.get('/:id/events', async (c) => {
 
 // App usage for one device. ?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive, defaults to the last 7 days).
 // Returns per-app totals, per-day totals (for the day-wise chart) and the users seen.
-app.get('/:id/usage', async (c) => {
+app.get('/:id/usage', need('devices.usage'), async (c) => {
   const db = wrap(c.env.DB);
   const id = c.req.param('id');
   const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
@@ -100,7 +100,7 @@ app.get('/:id/usage', async (c) => {
   return c.json({ from, to, apps, daily, users: users.map((u) => u.windows_user) });
 });
 
-app.get('/:id', async (c) => {
+app.get('/:id', need('devices.view'), async (c) => {
   await sweep(c.env);
   const id = c.req.param('id');
   const db = wrap(c.env.DB);
@@ -117,7 +117,7 @@ app.get('/:id', async (c) => {
   return c.json({ device, software, policies, commands, events });
 });
 
-app.post('/', async (c) => {
+app.post('/', need('devices.add'), async (c) => {
   let body;
   try { body = await c.req.json(); } catch (e) { body = {}; }
   const { name, platform, owner } = body || {};
@@ -133,7 +133,19 @@ app.post('/', async (c) => {
   return c.json({ device }, 201);
 });
 
-app.delete('/:id', async (c) => {
+// Edit the owner / assignee name shown for a device.
+app.put('/:id', need('devices.edit'), async (c) => {
+  let body;
+  try { body = await c.req.json(); } catch (e) { body = {}; }
+  const owner = String((body || {}).owner ?? '').trim().slice(0, 100);
+  const db = wrap(c.env.DB);
+  const device = await db.prepare('SELECT id FROM devices WHERE id = ?').get(c.req.param('id'));
+  if (!device) return c.json({ error: 'Device not found' }, 404);
+  await db.prepare('UPDATE devices SET owner = ? WHERE id = ?').run(owner || null, device.id);
+  return c.json({ ok: true, owner: owner || null });
+});
+
+app.delete('/:id', need('devices.delete'), async (c) => {
   const db = wrap(c.env.DB);
   await db.prepare('DELETE FROM devices WHERE id = ?').run(c.req.param('id'));
   return c.json({ ok: true });
@@ -152,6 +164,12 @@ app.post('/:id/commands', async (c) => {
   if (!device) return c.json({ error: 'Device not found' }, 404);
 
   const user = c.get('user');
+
+  // Each command type has its own permission. Arbitrary scripts/installs are not exposed in the UI: super admin only.
+  const COMMAND_PERMISSION = { lock: 'devices.lock', restart: 'devices.restart', get_log: 'devices.fetch_log', reset_password: 'devices.reset_password', wipe: 'devices.wipe', update_agent: 'devices.rollout' };
+  if (COMMAND_PERMISSION[type] ? !hasPermission(user, COMMAND_PERMISSION[type]) : user.role !== 'super_admin') {
+    return c.json({ error: 'You do not have permission to send this command' }, 403);
+  }
 
   if (type === 'reset_password') {
     const { username, new_password } = payload || {};
@@ -182,7 +200,7 @@ app.post('/:id/commands', async (c) => {
 // Windows device not already on the given target version. The command's
 // payload carries the download URL so the agent doesn't need it hardcoded
 // to a single location (future-proofs moving the hosted exe).
-app.post('/rollout-update', async (c) => {
+app.post('/rollout-update', need('devices.rollout'), async (c) => {
   let body;
   try { body = await c.req.json(); } catch (e) { body = {}; }
   const { target_version, download_url } = body || {};
@@ -210,14 +228,14 @@ app.post('/rollout-update', async (c) => {
   return c.json({ ok: true, queued: targets.length });
 });
 
-app.get('/:id/commands', async (c) => {
+app.get('/:id/commands', need('devices.view'), async (c) => {
   const db = wrap(c.env.DB);
   const commands = (await db.prepare('SELECT * FROM commands WHERE device_id = ? ORDER BY created_at DESC').all(c.req.param('id'))).map(redact);
   return c.json({ commands });
 });
 
 // policy assignment
-app.post('/:id/policies/:policyId', async (c) => {
+app.post('/:id/policies/:policyId', need('devices.policies'), async (c) => {
   const db = wrap(c.env.DB);
   try {
     await db.prepare('INSERT INTO device_policies (device_id, policy_id) VALUES (?, ?)').run(c.req.param('id'), c.req.param('policyId'));
@@ -225,7 +243,7 @@ app.post('/:id/policies/:policyId', async (c) => {
   return c.json({ ok: true });
 });
 
-app.delete('/:id/policies/:policyId', async (c) => {
+app.delete('/:id/policies/:policyId', need('devices.policies'), async (c) => {
   const db = wrap(c.env.DB);
   await db.prepare('DELETE FROM device_policies WHERE device_id = ? AND policy_id = ?').run(c.req.param('id'), c.req.param('policyId'));
   return c.json({ ok: true });

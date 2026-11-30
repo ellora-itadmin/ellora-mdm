@@ -1,12 +1,12 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
-import { useAuth, ModuleKey } from '../AuthContext';
+import { useAuth } from '../AuthContext';
 
-const allNavItems: { to: string; label: string; end?: boolean; module?: ModuleKey; superOnly?: boolean }[] = [
-  { to: '/', label: 'Dashboard', end: true, module: 'dashboard' },
-  { to: '/devices', label: 'Devices', module: 'devices' },
-  { to: '/policies', label: 'Policies', module: 'policies' },
-  { to: '/alerts', label: 'Alerts', module: 'alerts' },
+const allNavItems: { to: string; label: string; end?: boolean; module?: string; superOnly?: boolean }[] = [
+  { to: '/', label: 'Dashboard', end: true, module: 'dashboard.view' },
+  { to: '/devices', label: 'Devices', module: 'devices.view' },
+  { to: '/policies', label: 'Policies', module: 'policies.view' },
+  { to: '/alerts', label: 'Alerts', module: 'alerts.view' },
   { to: '/users', label: 'Users', superOnly: true }
 ];
 

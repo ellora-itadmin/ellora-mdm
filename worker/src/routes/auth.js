@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const { sign } = require('hono/jwt');
 const { wrap } = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { parsePermissions } = require('../permissions');
+const { parsePermissions, ALL_KEYS } = require('../permissions');
 
 const app = new Hono();
 
@@ -16,7 +16,7 @@ function publicUser(row) {
     email: row.email,
     name: row.name,
     role: row.role,
-    permissions: parsePermissions(row.permissions),
+    permissions: row.role === 'super_admin' ? ALL_KEYS : parsePermissions(row.permissions),
     must_change_password: !!row.must_change_password
   };
 }

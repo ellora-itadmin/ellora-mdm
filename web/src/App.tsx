@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth, ModuleKey } from './AuthContext';
+import { AuthProvider, useAuth } from './AuthContext';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -10,11 +10,11 @@ import Alerts from './pages/Alerts';
 import Users from './pages/Users';
 import ChangePassword from './pages/ChangePassword';
 
-const MODULE_PATHS: { key: ModuleKey; path: string }[] = [
-  { key: 'dashboard', path: '/' },
-  { key: 'devices', path: '/devices' },
-  { key: 'policies', path: '/policies' },
-  { key: 'alerts', path: '/alerts' }
+const MODULE_PATHS: { key: string; path: string }[] = [
+  { key: 'dashboard.view', path: '/' },
+  { key: 'devices.view', path: '/devices' },
+  { key: 'policies.view', path: '/policies' },
+  { key: 'alerts.view', path: '/alerts' }
 ];
 
 function PrivateRoute({ children }: { children: JSX.Element }) {
@@ -25,7 +25,7 @@ function PrivateRoute({ children }: { children: JSX.Element }) {
 }
 
 // Shows a page only to users with access to its module; otherwise sends them to their first allowed page.
-function ModuleRoute({ module, children }: { module: ModuleKey; children: JSX.Element }) {
+function ModuleRoute({ module, children }: { module: string; children: JSX.Element }) {
   const { can } = useAuth();
   if (can(module)) return children;
   const first = MODULE_PATHS.find((m) => can(m.key));
@@ -63,11 +63,11 @@ function AppRoutes() {
           </PrivateRoute>
         }
       >
-        <Route index element={<ModuleRoute module="dashboard"><Dashboard /></ModuleRoute>} />
-        <Route path="devices" element={<ModuleRoute module="devices"><Devices /></ModuleRoute>} />
-        <Route path="devices/:id" element={<ModuleRoute module="devices"><DeviceDetail /></ModuleRoute>} />
-        <Route path="policies" element={<ModuleRoute module="policies"><Policies /></ModuleRoute>} />
-        <Route path="alerts" element={<ModuleRoute module="alerts"><Alerts /></ModuleRoute>} />
+        <Route index element={<ModuleRoute module="dashboard.view"><Dashboard /></ModuleRoute>} />
+        <Route path="devices" element={<ModuleRoute module="devices.view"><Devices /></ModuleRoute>} />
+        <Route path="devices/:id" element={<ModuleRoute module="devices.view"><DeviceDetail /></ModuleRoute>} />
+        <Route path="policies" element={<ModuleRoute module="policies.view"><Policies /></ModuleRoute>} />
+        <Route path="alerts" element={<ModuleRoute module="alerts.view"><Alerts /></ModuleRoute>} />
         <Route path="users" element={<SuperAdminRoute><Users /></SuperAdminRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

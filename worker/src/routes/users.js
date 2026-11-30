@@ -2,7 +2,7 @@ const { Hono } = require('hono');
 const bcrypt = require('bcryptjs');
 const { wrap } = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { requireSuperAdmin, normalizePermissions, parsePermissions } = require('../permissions');
+const { requireSuperAdmin, normalizePermissions, parsePermissions, CATALOG, ALL_KEYS } = require('../permissions');
 
 // User management. Only the super admin can reach any of this.
 const app = new Hono();
@@ -19,13 +19,16 @@ function present(row) {
     role: row.role,
     active: !!row.active,
     permissions: row.role === 'super_admin'
-      ? { dashboard: 'manage', devices: 'manage', policies: 'manage', alerts: 'manage' }
+      ? ALL_KEYS
       : parsePermissions(row.permissions),
     must_change_password: !!row.must_change_password,
     last_login: row.last_login,
     created_at: row.created_at
   };
 }
+
+// The modules and their sub-modules, for the access editor.
+app.get('/catalog', (c) => c.json({ catalog: CATALOG }));
 
 app.get('/', async (c) => {
   const db = wrap(c.env.DB);

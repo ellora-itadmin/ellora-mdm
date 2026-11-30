@@ -4,9 +4,9 @@ const { requireAuth } = require('../middleware/auth');
 
 const app = new Hono();
 app.use('*', requireAuth);
-app.use('*', require('../permissions').requireModule('alerts'));
+const { need } = require('../permissions');
 
-app.get('/', async (c) => {
+app.get('/', need('alerts.view'), async (c) => {
   const { resolved } = c.req.query();
   let sql = `
     SELECT a.*, d.name AS device_name FROM alerts a
@@ -21,7 +21,7 @@ app.get('/', async (c) => {
   return c.json({ alerts });
 });
 
-app.post('/:id/resolve', async (c) => {
+app.post('/:id/resolve', need('alerts.resolve'), async (c) => {
   const db = wrap(c.env.DB);
   await db.prepare('UPDATE alerts SET resolved = 1 WHERE id = ?').run(c.req.param('id'));
   return c.json({ ok: true });

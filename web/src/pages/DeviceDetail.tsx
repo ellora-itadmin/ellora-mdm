@@ -9,7 +9,6 @@ import { useAuth } from '../AuthContext';
 
 export default function DeviceDetail() {
   const { can } = useAuth();
-  const canManage = can('devices', 'manage');
   const { id } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
@@ -20,7 +19,7 @@ export default function DeviceDetail() {
   const [showReset, setShowReset] = useState(false);
   const [eventLevel, setEventLevel] = useState<'critical' | 'error' | 'all'>('critical');
   const [eventList, setEventList] = useState<any[]>([]);
-  useEffect(() => { api.getEvents(id!, eventLevel).then((r) => setEventList(r.events)); }, [id, eventLevel]);
+  useEffect(() => { if (can('devices.events')) api.getEvents(id!, eventLevel).then((r) => setEventList(r.events)).catch(() => {}); }, [id, eventLevel]);
   const [rp, setRp] = useState({ username: '', newPassword: '', mustChange: true, adminPassword: '' });
   const [rpShow, setRpShow] = useState(false);
   const [rpError, setRpError] = useState('');
@@ -117,11 +116,11 @@ export default function DeviceDetail() {
             <ComplianceBadge compliance={device.compliance} />
           </div>
         </div>
-        {canManage && <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('lock')}>Lock</button>
-          <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('restart')}>Restart</button>
-          <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('get_log')} title="Ask the agent to send its recent log">Fetch Log</button>
-          {device.platform === 'windows' && (
+        <div style={{ display: 'flex', gap: 10 }}>
+          {can('devices.lock') && <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('lock')}>Lock</button>}
+          {can('devices.restart') && <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('restart')}>Restart</button>}
+          {can('devices.fetch_log') && <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('get_log')} title="Ask the agent to send its recent log">Fetch Log</button>}
+          {device.platform === 'windows' && can('devices.reset_password') && (
             <button
               className="btn btn-secondary"
               disabled={busy}
@@ -130,9 +129,9 @@ export default function DeviceDetail() {
               Reset Password
             </button>
           )}
-          <button className="btn btn-danger" disabled={busy} onClick={() => setConfirmWipe(true)}>Wipe</button>
-          <button className="btn btn-secondary" disabled={busy} onClick={() => setConfirmDelete(true)} title="Remove this device from Ellora MDM">Delete</button>
-        </div>}
+          {can('devices.wipe') && <button className="btn btn-danger" disabled={busy} onClick={() => setConfirmWipe(true)}>Wipe</button>}
+          {can('devices.delete') && <button className="btn btn-secondary" disabled={busy} onClick={() => setConfirmDelete(true)} title="Remove this device from Ellora MDM">Delete</button>}
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
@@ -189,7 +188,7 @@ export default function DeviceDetail() {
         </div>
       </div>
 
-      <AppUsage deviceId={id!} />
+      {can('devices.usage') && <AppUsage deviceId={id!} />}
 
       <div className="card" style={{ padding: 20, marginBottom: 16 }}>
         <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Policy Assignments</h3>
@@ -200,7 +199,7 @@ export default function DeviceDetail() {
               <button
                 key={p.id}
                 className={`btn btn-sm ${assigned ? 'btn-primary' : 'btn-secondary'}`}
-                disabled={!canManage}
+                disabled={!can('devices.policies')}
                 onClick={() => togglePolicy(p.id, assigned)}
               >
                 {assigned ? <Icon name="check" size={13} /> : <Icon name="plus" size={13} />} {p.name}
@@ -235,7 +234,7 @@ export default function DeviceDetail() {
         </table>
       </div>
 
-      <div className="card" style={{ padding: 20, marginTop: 16 }}>
+      {can('devices.events') && <div className="card" style={{ padding: 20, marginTop: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Audit / Event Log</h3>
           <select value={eventLevel} onChange={(e) => setEventLevel(e.target.value as any)}>
@@ -266,7 +265,7 @@ export default function DeviceDetail() {
             )}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       {showReset && (
         <div

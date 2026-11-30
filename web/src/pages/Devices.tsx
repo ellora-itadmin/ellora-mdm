@@ -13,7 +13,22 @@ const AGENT_DOWNLOAD_URL = 'https://ellora-mdm-web.it-admin-cf1.workers.dev/agen
 
 export default function Devices() {
   const navigate = useNavigate();
-  const canManage = useAuth().can('devices', 'manage');
+  const { can } = useAuth();
+  const [editOwner, setEditOwner] = useState<{ id: number; name: string; owner: string } | null>(null);
+  const [ownerError, setOwnerError] = useState('');
+
+  async function saveOwner(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editOwner) return;
+    setOwnerError('');
+    try {
+      await api.updateDeviceOwner(editOwner.id, editOwner.owner);
+      setEditOwner(null);
+      load();
+    } catch (err: any) {
+      setOwnerError(err.message);
+    }
+  }
   const [devices, setDevices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
@@ -88,12 +103,12 @@ export default function Devices() {
           <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>{devices.length} device(s)</p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          {canManage && outdatedCount > 0 && (
+          {can('devices.rollout') && outdatedCount > 0 && (
             <button className="btn btn-secondary" disabled={rollingOut} onClick={handleRollout}>
               {rollingOut ? 'Rolling out…' : `Rollout Update (${outdatedCount} outdated)`}
             </button>
           )}
-          {canManage && <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Device</button>}
+          {can('devices.add') && <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Device</button>}
         </div>
       </div>
 
@@ -182,7 +197,12 @@ export default function Devices() {
                       {d.agent_elevated === 0 ? ' · not admin' : ''}
                     </td>
                     <td>
-                      {canManage && <button className="btn btn-sm btn-secondary" onClick={(e) => handleDelete(e, d.id, d.name)}>Delete</button>}
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {can('devices.edit') && (
+                          <button className="btn btn-sm btn-secondary" onClick={(e) => { e.stopPropagation(); setOwnerError(''); setEditOwner({ id: d.id, name: d.name, owner: d.owner || '' }); }}>Edit</button>
+                        )}
+                        {can('devices.delete') && <button className="btn btn-sm btn-secondary" onClick={(e) => handleDelete(e, d.id, d.name)}>Delete</button>}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -194,6 +214,29 @@ export default function Devices() {
           </table>
         )}
       </div>
+
+      {editOwner && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(27,40,73,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}
+          onClick={() => setEditOwner(null)}
+        >
+          <div className="card" style={{ padding: 26, width: 400 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Edit owner name</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>Device: {editOwner.name}</p>
+            <form onSubmit={saveOwner} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <label>Owner / user name</label>
+                <input autoFocus maxLength={100} style={{ width: '100%', marginTop: 6 }} value={editOwner.owner} onChange={(e) => setEditOwner({ ...editOwner, owner: e.target.value })} />
+              </div>
+              {ownerError && <p style={{ color: 'var(--danger)', fontSize: 13 }}>{ownerError}</p>}
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button type="button" className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setEditOwner(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showAdd && (
         <div

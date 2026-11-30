@@ -1,39 +1,86 @@
-// Per-module access for dashboard users.
-//   none   = module hidden and API refused
-//   view   = read-only
-//   manage = view + make changes (send commands, delete, create, resolve ...)
-// The super admin always has manage on every module and is the only one who can manage users.
-const MODULES = ['dashboard', 'devices', 'policies', 'alerts'];
-const LEVELS = ['none', 'view', 'manage'];
-const RANK = { none: 0, view: 1, manage: 2 };
-
-function normalizePermissions(input) {
-  const out = {};
-  for (const m of MODULES) {
-    const v = input && typeof input === 'object' ? input[m] : undefined;
-    out[m] = LEVELS.includes(v) ? v : 'none';
+// Fine-grained access for dashboard users. Every module has sub-modules (permission keys);
+// the first item of each module ("<module>.view") opens the module itself, the rest are actions.
+// The super admin always has every key and is the only one who can manage users.
+const CATALOG = [
+  {
+    key: 'dashboard', label: 'Dashboard',
+    items: [{ key: 'dashboard.view', label: 'View fleet overview and totals' }]
+  },
+  {
+    key: 'devices', label: 'Devices',
+    items: [
+      { key: 'devices.view', label: 'View device list and details' },
+      { key: 'devices.events', label: 'View event logs' },
+      { key: 'devices.usage', label: 'View app usage' },
+      { key: 'devices.add', label: 'Add device (enrollment code)' },
+      { key: 'devices.edit', label: 'Edit device owner name' },
+      { key: 'devices.delete', label: 'Delete device' },
+      { key: 'devices.lock', label: 'Lock device' },
+      { key: 'devices.restart', label: 'Restart device' },
+      { key: 'devices.fetch_log', label: 'Fetch agent log' },
+      { key: 'devices.reset_password', label: 'Reset Windows password' },
+      { key: 'devices.wipe', label: 'Wipe device (factory reset)' },
+      { key: 'devices.rollout', label: 'Rollout agent update' },
+      { key: 'devices.policies', label: 'Assign policies to devices' }
+    ]
+  },
+  {
+    key: 'policies', label: 'Policies',
+    items: [
+      { key: 'policies.view', label: 'View policies' },
+      { key: 'policies.create', label: 'Create policies' },
+      { key: 'policies.edit', label: 'Edit policies' },
+      { key: 'policies.delete', label: 'Delete policies' }
+    ]
+  },
+  {
+    key: 'alerts', label: 'Alerts',
+    items: [
+      { key: 'alerts.view', label: 'View alerts' },
+      { key: 'alerts.resolve', label: 'Resolve alerts' }
+    ]
   }
-  return out;
+];
+
+const ALL_KEYS = CATALOG.flatMap((m) => m.items.map((i) => i.key));
+
+// Accepts a list of keys, or the older { module: 'none'|'view'|'manage' } shape (converted so
+// existing users keep exactly the access they had).
+function normalizePermissions(input) {
+  const picked = new Set();
+  if (Array.isArray(input)) {
+    for (const k of input) if (ALL_KEYS.includes(k)) picked.add(k);
+  } else if (input && typeof input === 'object') {
+    for (const m of CATALOG) {
+      const level = input[m.key];
+      if (level === 'manage') m.items.forEach((i) => picked.add(i.key));
+      else if (level === 'view') {
+        picked.add(`${m.key}.view`);
+        if (m.key === 'devices') { picked.add('devices.events'); picked.add('devices.usage'); }
+      }
+    }
+  }
+  // Any action in a module needs the module itself to be open.
+  for (const m of CATALOG) {
+    if (m.items.some((i) => picked.has(i.key))) picked.add(m.items[0].key);
+  }
+  return ALL_KEYS.filter((k) => picked.has(k));
 }
 
 function parsePermissions(json) {
-  try { return normalizePermissions(json ? JSON.parse(json) : {}); } catch (e) { return normalizePermissions({}); }
+  try { return normalizePermissions(json ? JSON.parse(json) : []); } catch (e) { return []; }
 }
 
-function levelOf(user, module) {
-  if (user.role === 'super_admin') return 'manage';
-  return (user.permissions && user.permissions[module]) || 'none';
+function hasPermission(user, key) {
+  if (user.role === 'super_admin') return true;
+  return Array.isArray(user.permissions) && user.permissions.includes(key);
 }
 
-// Middleware factory. `pick(c)` returns the module for this request; reading needs "view",
-// anything that changes data needs "manage".
-function requireModule(pick) {
+// Route guard: need('devices.delete')
+function need(key) {
   return async (c, next) => {
-    const user = c.get('user');
-    const module = typeof pick === 'function' ? pick(c) : pick;
-    const need = c.req.method === 'GET' || c.req.method === 'HEAD' ? 'view' : 'manage';
-    if (RANK[levelOf(user, module)] < RANK[need]) {
-      return c.json({ error: `You do not have ${need} access to ${module}` }, 403);
+    if (!hasPermission(c.get('user'), key)) {
+      return c.json({ error: 'You do not have permission for this action' }, 403);
     }
     await next();
   };
@@ -44,4 +91,4 @@ async function requireSuperAdmin(c, next) {
   await next();
 }
 
-module.exports = { MODULES, LEVELS, normalizePermissions, parsePermissions, levelOf, requireModule, requireSuperAdmin };
+module.exports = { CATALOG, ALL_KEYS, normalizePermissions, parsePermissions, hasPermission, need, requireSuperAdmin };

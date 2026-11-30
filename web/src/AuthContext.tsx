@@ -1,22 +1,12 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { api, setToken, getToken } from './api/client';
 
-export type ModuleKey = 'dashboard' | 'devices' | 'policies' | 'alerts';
-export type AccessLevel = 'none' | 'view' | 'manage';
-
-export const MODULES: { key: ModuleKey; label: string; hint: string }[] = [
-  { key: 'dashboard', label: 'Dashboard', hint: 'Fleet overview and totals' },
-  { key: 'devices', label: 'Devices', hint: 'Inventory, logs, usage. Manage = lock, restart, wipe, reset password, delete, rollout' },
-  { key: 'policies', label: 'Policies', hint: 'Manage = create, edit and delete policies' },
-  { key: 'alerts', label: 'Alerts', hint: 'Manage = resolve alerts' }
-];
-
 interface User {
   id: number;
   email: string;
   name: string;
   role: 'super_admin' | 'user';
-  permissions: Record<ModuleKey, AccessLevel>;
+  permissions: string[];
   must_change_password: boolean;
 }
 
@@ -25,21 +15,19 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   logout: () => void;
-  can: (module: ModuleKey, level?: 'view' | 'manage') => boolean;
+  can: (permission: string) => boolean;
   isSuperAdmin: boolean;
   passwordChanged: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-const RANK: Record<AccessLevel, number> = { none: 0, view: 1, manage: 2 };
-
 function readStored(): User | null {
   try {
     const stored = localStorage.getItem('ellora_mdm_user');
     const u = stored ? JSON.parse(stored) : null;
     // Sessions saved before multi-user support have no role: force a fresh sign-in.
-    return u && u.role ? u : null;
+    return u && u.role && Array.isArray(u.permissions) ? u : null;
   } catch {
     return null;
   }
@@ -78,10 +66,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, [setUser]);
 
-  const can = useCallback((module: ModuleKey, level: 'view' | 'manage' = 'view') => {
+  const can = useCallback((permission: string) => {
     if (!user) return false;
     if (user.role === 'super_admin') return true;
-    return RANK[user.permissions?.[module] || 'none'] >= RANK[level];
+    return Array.isArray(user.permissions) && user.permissions.includes(permission);
   }, [user]);
 
   const passwordChanged = useCallback(() => {

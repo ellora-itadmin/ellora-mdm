@@ -6,7 +6,7 @@ import { SeverityBadge } from '../components/StatusBadge';
 import { formatIST } from '../utils/formatDate';
 
 export default function Alerts() {
-  const canManage = useAuth().can('alerts', 'manage');
+  const canResolve = useAuth().can('alerts.resolve');
   const [alerts, setAlerts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showResolved, setShowResolved] = useState(false);
@@ -60,7 +60,7 @@ export default function Alerts() {
                   <td>{formatIST(a.created_at)}</td>
                   <td>{a.resolved ? <span className="badge badge-success">Resolved</span> : <span className="badge badge-warning">Open</span>}</td>
                   <td>
-                    {!a.resolved && canManage && (
+                    {!a.resolved && canResolve && (
                       <button className="btn btn-secondary btn-sm" onClick={() => resolve(a.id)}>Resolve</button>
                     )}
                   </td>

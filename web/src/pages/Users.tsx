@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import { MODULES, ModuleKey, AccessLevel, useAuth } from '../AuthContext';
+import { useAuth } from '../AuthContext';
 import { formatIST } from '../utils/formatDate';
 
-type Perms = Record<ModuleKey, AccessLevel>;
-
-const NO_ACCESS: Perms = { dashboard: 'none', devices: 'none', policies: 'none', alerts: 'none' };
-const LEVEL_LABEL: Record<AccessLevel, string> = { none: 'No access', view: 'View only', manage: 'View and manage' };
+interface CatalogModule { key: string; label: string; items: { key: string; label: string }[] }
 
 function generatePassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -20,7 +17,7 @@ interface FormState {
   email: string;
   password: string;
   active: boolean;
-  permissions: Perms;
+  permissions: string[];
 }
 
 export default function Users() {
@@ -31,6 +28,7 @@ export default function Users() {
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [showPw, setShowPw] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogModule[]>([]);
   const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
 
   function load() {
@@ -38,17 +36,37 @@ export default function Users() {
     api.getUsers().then((d) => setUsers(d.users)).catch((e) => setError(e.message)).finally(() => setLoading(false));
   }
   useEffect(load, []);
+  useEffect(() => { api.getPermissionCatalog().then((d) => setCatalog(d.catalog)).catch((e) => setError(e.message)); }, []);
+
+  // Ticking a sub-module also opens its module (the first item is the module's 'view'); unticking
+  // the view item clears the whole module. Ticking the module ticks everything under it.
+  function toggleItem(m: CatalogModule, itemKey: string) {
+    if (!form) return;
+    const has = form.permissions.includes(itemKey);
+    const viewKey = m.items[0].key;
+    let next: string[];
+    if (has) next = itemKey === viewKey ? form.permissions.filter((k) => !m.items.some((i) => i.key === k)) : form.permissions.filter((k) => k !== itemKey);
+    else next = [...new Set([...form.permissions, itemKey, viewKey])];
+    setForm({ ...form, permissions: next });
+  }
+
+  function toggleModule(m: CatalogModule) {
+    if (!form) return;
+    const all = m.items.every((i) => form.permissions.includes(i.key));
+    const rest = form.permissions.filter((k) => !m.items.some((i) => i.key === k));
+    setForm({ ...form, permissions: all ? rest : [...rest, ...m.items.map((i) => i.key)] });
+  }
 
   function openNew() {
     setError('');
     setShowPw(true);
-    setForm({ name: '', email: '', password: generatePassword(), active: true, permissions: { ...NO_ACCESS, dashboard: 'view' } });
+    setForm({ name: '', email: '', password: generatePassword(), active: true, permissions: ['dashboard.view'] });
   }
 
   function openEdit(u: any) {
     setError('');
     setShowPw(false);
-    setForm({ id: u.id, name: u.name, email: u.email, password: '', active: u.active, permissions: { ...NO_ACCESS, ...u.permissions } });
+    setForm({ id: u.id, name: u.name, email: u.email, password: '', active: u.active, permissions: [...(u.permissions || [])] });
   }
 
   async function save(e: React.FormEvent) {
@@ -94,12 +112,14 @@ export default function Users() {
     }
   }
 
-  const summary = (u: any) =>
-    u.role === 'super_admin'
-      ? 'Full access to everything'
-      : MODULES.filter((m) => u.permissions[m.key] !== 'none')
-          .map((m) => `${m.label}: ${u.permissions[m.key] === 'manage' ? 'manage' : 'view'}`)
-          .join(', ') || 'No access';
+  const summary = (u: any) => {
+    if (u.role === 'super_admin') return 'Full access to everything';
+    const parts = catalog
+      .map((m) => ({ m, n: m.items.filter((i) => (u.permissions || []).includes(i.key)).length }))
+      .filter((x) => x.n > 0)
+      .map((x) => ` (${x.n}/${x.m.items.length})`);
+    return parts.join(', ') || 'No access';
+  };
 
   return (
     <div>
@@ -196,27 +216,36 @@ export default function Users() {
               </div>
 
               <div>
-                <label>Module access</label>
-                <div style={{ marginTop: 6, border: '1px solid var(--border)', borderRadius: 8 }}>
-                  {MODULES.map((m, i) => (
-                    <div key={m.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 12px', borderTop: i ? '1px solid var(--border)' : 'none' }}>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 14 }}>{m.label}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{m.hint}</div>
+                <label>Module access (tick a module to select all its sub-modules)</label>
+                <div style={{ marginTop: 6, border: '1px solid var(--border)', borderRadius: 8, maxHeight: 330, overflowY: 'auto' }}>
+                  {catalog.map((m, i) => {
+                    const count = m.items.filter((it) => form.permissions.includes(it.key)).length;
+                    return (
+                      <div key={m.key} style={{ borderTop: i ? '1px solid var(--border)' : 'none', padding: '10px 12px' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={count === m.items.length}
+                            ref={(el) => { if (el) el.indeterminate = count > 0 && count < m.items.length; }}
+                            onChange={() => toggleModule(m)}
+                          />
+                          {m.label}
+                          <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--text-muted)' }}>{count}/{m.items.length}</span>
+                        </label>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px', margin: '8px 0 0 26px' }}>
+                          {m.items.map((it) => (
+                            <label key={it.key} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                              <input type="checkbox" checked={form.permissions.includes(it.key)} onChange={() => toggleItem(m, it.key)} />
+                              {it.label}
+                            </label>
+                          ))}
+                        </div>
                       </div>
-                      <select
-                        value={form.permissions[m.key]}
-                        onChange={(e) => setForm({ ...form, permissions: { ...form.permissions, [m.key]: e.target.value as AccessLevel } })}
-                      >
-                        {(['none', 'view', 'manage'] as AccessLevel[]).map((l) => (
-                          <option key={l} value={l}>{LEVEL_LABEL[l]}</option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
+                    );
+                  })}
+                  {catalog.length === 0 && <p style={{ padding: 12, fontSize: 13, color: 'var(--text-muted)' }}>Loading modules...</p>}
                 </div>
               </div>
-
               {form.id && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
                   <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
