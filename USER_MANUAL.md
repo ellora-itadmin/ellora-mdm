@@ -188,3 +188,25 @@ Being transparent about scope, since this is a v1 build:
 | See what commands were sent to a device | Device detail page → Command History |
 | Set a security policy (e.g. require encryption) | Policies → create/edit → assign to device(s) from the device detail page |
 | Change the admin password | See Section 6 |
+
+
+## Dashboard users, access and audit log (super admin)
+
+**Create a user:** Users, then **+ New User**. Enter name and email, click Generate for a temporary password, and tick
+the modules and sub-modules the person may use. Ticking a module ticks everything under it; ticking a sub-module also
+opens its module. Copy the sign-in details shown once and send them to the user. They must choose their own password
+at first sign-in.
+
+**Change access later:** Users, then **Edit access** on the person. Changes apply on their next click. You can also
+**Disable** (blocks sign-in, keeps the account), reset their password, or **Delete**.
+
+**If someone is locked out:** five wrong passwords lock the account for 15 minutes. Edit access, set a new temporary
+password, and save to unlock immediately.
+
+**Audit Log:** shows who signed in, created or changed users, sent commands, edited or deleted devices, and more.
+Filter by user or action. Entries are kept for one year. Passwords are never recorded.
+
+**Edit owner name:** on the Devices list, **Edit** beside Delete (needs the "Edit device owner name" permission).
+
+**Silent devices:** a red "Silent for N days" note means the agent has not contacted the server. Ask the user to run
+`ElloraMdmAgent.exe` once as administrator.

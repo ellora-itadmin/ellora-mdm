@@ -4,6 +4,7 @@ const { sign } = require('hono/jwt');
 const { wrap } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { parsePermissions, ALL_KEYS } = require('../permissions');
+const { audit } = require('../audit');
 
 const app = new Hono();
 
@@ -43,6 +44,7 @@ app.post('/login', async (c) => {
     const attempts = (user.failed_logins || 0) + 1;
     if (attempts >= MAX_FAILED_LOGINS) {
       await db.prepare(`UPDATE users SET failed_logins = 0, locked_until = datetime('now', '+${LOCK_MINUTES} minutes') WHERE id = ?`).run(user.id);
+      await audit(c, 'account_locked', user.email, { after_failed_attempts: attempts }, { id: user.id, email: user.email });
     } else {
       await db.prepare('UPDATE users SET failed_logins = ? WHERE id = ?').run(attempts, user.id);
     }
@@ -52,6 +54,8 @@ app.post('/login', async (c) => {
   if (!user.active) return c.json({ error: 'This account has been disabled. Contact the administrator.' }, 403);
 
   await db.prepare("UPDATE users SET failed_logins = 0, locked_until = NULL, last_login = datetime('now') WHERE id = ?").run(user.id);
+
+  await audit(c, 'login', user.email, null, { id: user.id, email: user.email });
 
   // hono/jwt expects `exp` as a unix timestamp (seconds). Replicates '12h' expiry.
   const exp = Math.floor(Date.now() / 1000) + 12 * 60 * 60;
@@ -80,6 +84,7 @@ app.post('/change-password', requireAuth, async (c) => {
   }
   await db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?')
     .run(bcrypt.hashSync(String(new_password), 10), c.get('user').id);
+  await audit(c, 'password_changed', c.get('user').email);
   return c.json({ ok: true });
 });
 

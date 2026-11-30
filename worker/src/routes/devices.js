@@ -5,6 +5,7 @@ const { wrap } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { sweep } = require('../sweep');
 const { need, hasPermission } = require('../permissions');
+const { audit } = require('../audit');
 
 const app = new Hono();
 app.use('*', requireAuth);
@@ -130,6 +131,7 @@ app.post('/', need('devices.add'), async (c) => {
     VALUES (?, ?, ?, ?, ?, 'pending', 'unknown')
   `).run(device_uuid, name, platform || 'windows', owner || null, enrollment_code);
   const device = await db.prepare('SELECT * FROM devices WHERE id = ?').get(info.lastInsertRowid);
+  await audit(c, 'device_created', name, { platform: platform || 'windows' });
   return c.json({ device }, 201);
 });
 
@@ -139,15 +141,18 @@ app.put('/:id', need('devices.edit'), async (c) => {
   try { body = await c.req.json(); } catch (e) { body = {}; }
   const owner = String((body || {}).owner ?? '').trim().slice(0, 100);
   const db = wrap(c.env.DB);
-  const device = await db.prepare('SELECT id FROM devices WHERE id = ?').get(c.req.param('id'));
+  const device = await db.prepare('SELECT id, name, owner FROM devices WHERE id = ?').get(c.req.param('id'));
   if (!device) return c.json({ error: 'Device not found' }, 404);
   await db.prepare('UPDATE devices SET owner = ? WHERE id = ?').run(owner || null, device.id);
+  await audit(c, 'device_owner_edited', device.name, { from: device.owner, to: owner || null });
   return c.json({ ok: true, owner: owner || null });
 });
 
 app.delete('/:id', need('devices.delete'), async (c) => {
   const db = wrap(c.env.DB);
+  const gone = await db.prepare('SELECT name FROM devices WHERE id = ?').get(c.req.param('id'));
   await db.prepare('DELETE FROM devices WHERE id = ?').run(c.req.param('id'));
+  await audit(c, 'device_deleted', gone ? gone.name : c.req.param('id'));
   return c.json({ ok: true });
 });
 
@@ -193,6 +198,8 @@ app.post('/:id/commands', async (c) => {
     INSERT INTO commands (device_id, type, payload, status, created_by) VALUES (?, ?, ?, 'pending', ?)
   `).run(device.id, type, payload ? JSON.stringify(payload) : null, user.email);
   const command = await db.prepare('SELECT * FROM commands WHERE id = ?').get(info.lastInsertRowid);
+  // The command type and device are recorded, never the payload (it can hold a new password).
+  await audit(c, 'command_' + type, device.name, { device_id: device.id });
   return c.json({ command: redact(command) }, 201);
 });
 
@@ -225,6 +232,7 @@ app.post('/rollout-update', need('devices.rollout'), async (c) => {
     `).run(d.id, JSON.stringify({ download_url, target_version }), user.email);
   }
 
+  await audit(c, 'rollout_update', target_version, { queued: targets.length });
   return c.json({ ok: true, queued: targets.length });
 });
 
@@ -239,6 +247,7 @@ app.post('/:id/policies/:policyId', need('devices.policies'), async (c) => {
   const db = wrap(c.env.DB);
   try {
     await db.prepare('INSERT INTO device_policies (device_id, policy_id) VALUES (?, ?)').run(c.req.param('id'), c.req.param('policyId'));
+    await audit(c, 'policy_assigned', `device ${c.req.param('id')}`, { policy_id: c.req.param('policyId') });
   } catch (e) { /* already assigned */ }
   return c.json({ ok: true });
 });
@@ -246,6 +255,7 @@ app.post('/:id/policies/:policyId', need('devices.policies'), async (c) => {
 app.delete('/:id/policies/:policyId', need('devices.policies'), async (c) => {
   const db = wrap(c.env.DB);
   await db.prepare('DELETE FROM device_policies WHERE device_id = ? AND policy_id = ?').run(c.req.param('id'), c.req.param('policyId'));
+  await audit(c, 'policy_unassigned', `device ${c.req.param('id')}`, { policy_id: c.req.param('policyId') });
   return c.json({ ok: true });
 });
 

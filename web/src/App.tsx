@@ -8,6 +8,7 @@ import DeviceDetail from './pages/DeviceDetail';
 import Policies from './pages/Policies';
 import Alerts from './pages/Alerts';
 import Users from './pages/Users';
+import AuditLog from './pages/AuditLog';
 import ChangePassword from './pages/ChangePassword';
 
 const MODULE_PATHS: { key: string; path: string }[] = [
@@ -69,6 +70,7 @@ function AppRoutes() {
         <Route path="policies" element={<ModuleRoute module="policies.view"><Policies /></ModuleRoute>} />
         <Route path="alerts" element={<ModuleRoute module="alerts.view"><Alerts /></ModuleRoute>} />
         <Route path="users" element={<SuperAdminRoute><Users /></SuperAdminRoute>} />
+        <Route path="audit" element={<SuperAdminRoute><AuditLog /></SuperAdminRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

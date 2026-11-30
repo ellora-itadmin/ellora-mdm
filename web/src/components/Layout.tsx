@@ -7,7 +7,8 @@ const allNavItems: { to: string; label: string; end?: boolean; module?: string; 
   { to: '/devices', label: 'Devices', module: 'devices.view' },
   { to: '/policies', label: 'Policies', module: 'policies.view' },
   { to: '/alerts', label: 'Alerts', module: 'alerts.view' },
-  { to: '/users', label: 'Users', superOnly: true }
+  { to: '/users', label: 'Users', superOnly: true },
+  { to: '/audit', label: 'Audit Log', superOnly: true }
 ];
 
 export default function Layout() {

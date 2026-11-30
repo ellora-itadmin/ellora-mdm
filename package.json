@@ -1,0 +1,12 @@
+{
+  "name": "ellora-mdm",
+  "private": true,
+  "description": "Ellora EPC device management: Cloudflare Worker API + React dashboard + Windows agent",
+  "scripts": {
+    "install:all": "npm --prefix worker ci && npm --prefix web ci",
+    "test": "npm --prefix worker test && npm --prefix web test",
+    "build": "npm --prefix web run build",
+    "check:worker": "npx --prefix worker wrangler@4 deploy --dry-run --config worker/wrangler.toml",
+    "check": "npm run test && npm run build"
+  }
+}

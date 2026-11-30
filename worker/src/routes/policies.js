@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/auth');
 const app = new Hono();
 app.use('*', requireAuth);
 const { need } = require('../permissions');
+const { audit } = require('../audit');
 
 app.get('/', need('policies.view'), async (c) => {
   const db = wrap(c.env.DB);
@@ -40,6 +41,7 @@ app.post('/', need('policies.create'), async (c) => {
     VALUES (?, ?, ?, ?, ?)
   `).run(name, platform || 'windows', require_password ? 1 : 0, require_encryption ? 1 : 0, auto_lock_minutes || 5);
   const policy = await db.prepare('SELECT * FROM policies WHERE id = ?').get(info.lastInsertRowid);
+  await audit(c, 'policy_created', name);
   return c.json({ policy }, 201);
 });
 
@@ -62,12 +64,15 @@ app.put('/:id', need('policies.edit'), async (c) => {
     c.req.param('id')
   );
   const policy = await db.prepare('SELECT * FROM policies WHERE id = ?').get(c.req.param('id'));
+  await audit(c, 'policy_updated', policy.name);
   return c.json({ policy });
 });
 
 app.delete('/:id', need('policies.delete'), async (c) => {
   const db = wrap(c.env.DB);
+  const gone = await db.prepare('SELECT name FROM policies WHERE id = ?').get(c.req.param('id'));
   await db.prepare('DELETE FROM policies WHERE id = ?').run(c.req.param('id'));
+  await audit(c, 'policy_deleted', gone ? gone.name : c.req.param('id'));
   return c.json({ ok: true });
 });
 

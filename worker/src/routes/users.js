@@ -1,6 +1,7 @@
 const { Hono } = require('hono');
 const bcrypt = require('bcryptjs');
 const { wrap } = require('../db');
+const { audit } = require('../audit');
 const { requireAuth } = require('../middleware/auth');
 const { requireSuperAdmin, normalizePermissions, parsePermissions, CATALOG, ALL_KEYS } = require('../permissions');
 
@@ -56,6 +57,7 @@ app.post('/', async (c) => {
     VALUES (?, ?, ?, 'user', ?, 1, 1)
   `).run(email, bcrypt.hashSync(password, 10), name, JSON.stringify(permissions));
   const row = await db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  await audit(c, 'user_created', email, { permissions });
   return c.json({ user: present(row) }, 201);
 });
 
@@ -85,15 +87,17 @@ app.put('/:id', async (c) => {
   }
 
   const updated = await db.prepare('SELECT * FROM users WHERE id = ?').get(row.id);
+  await audit(c, 'user_updated', row.email, { permissions, active: !!active, password_reset: !!body.new_password, unlocked: !!body.unlock });
   return c.json({ user: present(updated) });
 });
 
 app.delete('/:id', async (c) => {
   const db = wrap(c.env.DB);
-  const row = await db.prepare('SELECT id, role FROM users WHERE id = ?').get(c.req.param('id'));
+  const row = await db.prepare('SELECT id, role, email FROM users WHERE id = ?').get(c.req.param('id'));
   if (!row) return c.json({ error: 'User not found' }, 404);
   if (row.role === 'super_admin') return c.json({ error: 'The super admin account cannot be deleted' }, 400);
   await db.prepare('DELETE FROM users WHERE id = ?').run(row.id);
+  await audit(c, 'user_deleted', row.email);
   return c.json({ ok: true });
 });
 

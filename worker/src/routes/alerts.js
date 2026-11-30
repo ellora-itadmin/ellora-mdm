@@ -5,6 +5,7 @@ const { requireAuth } = require('../middleware/auth');
 const app = new Hono();
 app.use('*', requireAuth);
 const { need } = require('../permissions');
+const { audit } = require('../audit');
 
 app.get('/', need('alerts.view'), async (c) => {
   const { resolved } = c.req.query();
@@ -24,6 +25,7 @@ app.get('/', need('alerts.view'), async (c) => {
 app.post('/:id/resolve', need('alerts.resolve'), async (c) => {
   const db = wrap(c.env.DB);
   await db.prepare('UPDATE alerts SET resolved = 1 WHERE id = ?').run(c.req.param('id'));
+  await audit(c, 'alert_resolved', `alert ${c.req.param('id')}`);
   return c.json({ ok: true });
 });
 
