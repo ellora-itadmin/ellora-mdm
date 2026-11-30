@@ -1,5 +1,6 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
+import GlobalSearch from './GlobalSearch';
 import { useAuth } from '../AuthContext';
 
 const allNavItems: { to: string; label: string; end?: boolean; module?: string; superOnly?: boolean }[] = [
@@ -14,81 +15,92 @@ const allNavItems: { to: string; label: string; end?: boolean; module?: string; 
 export default function Layout() {
   const { user, logout, can, isSuperAdmin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const navItems = allNavItems.filter((i) => (i.superOnly ? isSuperAdmin : i.module ? can(i.module) : true));
+  const initials = (user?.name || user?.email || '?').trim().slice(0, 1).toUpperCase();
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh' }}>
       <aside
+        className="sidebar"
         style={{
-          width: 230,
-          background: 'var(--navy)',
-          color: '#fff',
+          width: 224,
+          flex: 'none',
+          background: 'var(--surface)',
+          borderRight: '1px solid var(--border)',
           display: 'flex',
           flexDirection: 'column',
-          padding: '22px 16px'
+          padding: '22px 16px',
+          position: 'sticky',
+          top: 0,
+          height: '100vh'
         }}
       >
-        <div style={{ padding: '0 8px 26px' }}>
-          <div style={{ background: '#fff', borderRadius: 8, padding: '10px 12px', display: 'inline-block' }}>
-            <Logo size={26} />
-          </div>
+        <div style={{ padding: '0 6px 28px' }}>
+          <Logo size={24} />
         </div>
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingLeft: 9 }}>
           {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              style={({ isActive }) => ({
-                padding: '10px 14px',
-                borderRadius: 8,
-                color: '#fff',
-                fontSize: 14,
-                fontWeight: 600,
-                background: isActive ? 'var(--accent)' : 'transparent',
-                opacity: isActive ? 1 : 0.8
-              })}
-            >
+            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
               {item.label}
             </NavLink>
           ))}
         </nav>
-        <div style={{ marginTop: 'auto', fontSize: 12, opacity: 0.6, padding: '0 8px' }}>
-          Ellora EPC Pvt. Ltd.
-          <br />
-          MDM v1.0
+        <div style={{ marginTop: 'auto', padding: '0 6px', fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+          <div style={{ fontFamily: 'var(--font-display)', fontSize: 14, color: 'var(--text)' }}>Ellora EPC Pvt. Ltd.</div>
+          Device management
         </div>
       </aside>
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <header
           style={{
-            height: 62,
+            height: 64,
+            position: 'sticky',
+            top: 0,
+            zIndex: 30,
             borderBottom: '1px solid var(--border)',
-            background: '#fff',
+            background: 'rgba(247, 244, 238, 0.82)',
+            backdropFilter: 'saturate(180%) blur(14px)',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'flex-end',
-            padding: '0 24px',
+            justifyContent: 'space-between',
+            padding: '0 32px',
             gap: 16
           }}
         >
-          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
-            {user?.name} ({user?.email}){isSuperAdmin ? ' - Super admin' : ''}
-          </span>
-          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/change-password')}>Change password</button>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              logout();
-              navigate('/login');
-            }}
-          >
-            Sign out
-          </button>
+          <GlobalSearch />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ textAlign: 'right', lineHeight: 1.25 }}>
+              <div style={{ fontSize: 13, fontWeight: 500 }}>{user?.name}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{isSuperAdmin ? 'Super admin' : user?.email}</div>
+            </div>
+            <div
+              aria-hidden
+              style={{
+                width: 32, height: 32, borderRadius: '50%', background: 'var(--accent)', color: '#fff',
+                display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 600
+              }}
+            >
+              {initials}
+            </div>
+            <button className="btn btn-secondary btn-sm" onClick={() => navigate('/change-password')}>Password</button>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                logout();
+                navigate('/login');
+              }}
+            >
+              Sign out
+            </button>
+          </div>
         </header>
-        <main style={{ flex: 1, padding: 28, maxWidth: 1200, width: '100%', margin: '0 auto' }}>
-          <Outlet />
+        <main style={{ flex: 1, padding: '40px 32px 64px', maxWidth: 1240, width: '100%', margin: '0 auto' }}>
+          {/* keyed by route so each navigation replays the entrance animation */}
+          <div className="page" key={location.pathname}>
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

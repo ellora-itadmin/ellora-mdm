@@ -23,24 +23,27 @@ export default function Login() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'var(--bg)'
-      }}
-    >
-      <div className="card" style={{ padding: 36, width: 380 }}>
-        <div style={{ marginBottom: 28, display: 'flex', justifyContent: 'center' }}>
-          <Logo size={48} />
+    <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg)' }}>
+      <div className="hero login-hero" style={{ flex: 1.1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '64px 56px' }}>
+        <div className="blob b1" /><div className="blob b2" /><div className="blob b3" /><div className="grain" />
+        <div style={{ position: 'relative', maxWidth: 520 }}>
+          <div style={{ fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7, marginBottom: 18 }}>Ellora EPC Pvt. Ltd.</div>
+          <div style={{ fontFamily: 'var(--font-display)', fontSize: 56, lineHeight: 1.04, letterSpacing: '-0.03em', fontWeight: 300 }}>
+            Every device,<br />quietly in order.
+          </div>
+          <p style={{ marginTop: 22, fontSize: 15, opacity: 0.75, lineHeight: 1.6, maxWidth: 420 }}>
+            Monitor, secure and manage your fleet from one calm place.
+          </p>
         </div>
-        <h1 style={{ fontSize: 18, fontWeight: 700, textAlign: 'center', marginBottom: 4 }}>
-          Mobile Device Management
-        </h1>
-        <p style={{ fontSize: 13, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 24 }}>
-          Sign in to manage your organization's devices
+      </div>
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+      <div style={{ width: 360, animation: 'rise 0.8s var(--ease) both' }}>
+        <div style={{ marginBottom: 36 }}>
+          <Logo size={30} />
+        </div>
+        <h1 style={{ marginBottom: 6 }}>Welcome back</h1>
+        <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 28 }}>
+          Sign in to manage your organization's devices.
         </p>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
@@ -103,6 +106,8 @@ export default function Login() {
           </button>
         </form>
       </div>
+      </div>
+      <style>{`@media (max-width: 860px){ .login-hero{ display:none !important; } }`}</style>
     </div>
   );
 }

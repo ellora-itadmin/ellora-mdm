@@ -40,11 +40,15 @@ export default function Dashboard() {
   const compliant = countFor(overview.byCompliance, 'compliance', 'compliant');
   const nonCompliant = countFor(overview.byCompliance, 'compliance', 'non_compliant');
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
   return (
     <div>
-      <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Dashboard</h1>
-      <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 24 }}>
-        Overview of all enrolled devices across Ellora EPC Pvt. Ltd.
+      <h1 style={{ marginBottom: 6 }}>{greeting}</h1>
+      <p style={{ color: 'var(--text-muted)', marginBottom: 32 }}>
+        {online} of {overview.total} devices are online
+        {(overview.silent ?? 0) > 0 ? `, and ${overview.silent} have been silent for over two days.` : '. Everything is checking in.'}
       </p>
 
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
