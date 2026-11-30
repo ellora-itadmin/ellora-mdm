@@ -20,7 +20,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([api.getOverview(), api.getAlerts(false)])
+    // Recent alerts only appear for users who have access to the Alerts module.
+    Promise.all([api.getOverview(), api.getAlerts(false).catch(() => ({ alerts: [] }))])
       .then(([ov, al]) => {
         setOverview(ov);
         setAlerts(al.alerts.slice(0, 5));

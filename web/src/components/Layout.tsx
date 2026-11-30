@@ -1,17 +1,19 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
-import { useAuth } from '../AuthContext';
+import { useAuth, ModuleKey } from '../AuthContext';
 
-const navItems = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/devices', label: 'Devices' },
-  { to: '/policies', label: 'Policies' },
-  { to: '/alerts', label: 'Alerts' }
+const allNavItems: { to: string; label: string; end?: boolean; module?: ModuleKey; superOnly?: boolean }[] = [
+  { to: '/', label: 'Dashboard', end: true, module: 'dashboard' },
+  { to: '/devices', label: 'Devices', module: 'devices' },
+  { to: '/policies', label: 'Policies', module: 'policies' },
+  { to: '/alerts', label: 'Alerts', module: 'alerts' },
+  { to: '/users', label: 'Users', superOnly: true }
 ];
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, can, isSuperAdmin } = useAuth();
   const navigate = useNavigate();
+  const navItems = allNavItems.filter((i) => (i.superOnly ? isSuperAdmin : i.module ? can(i.module) : true));
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh' }}>
@@ -70,7 +72,10 @@ export default function Layout() {
             gap: 16
           }}
         >
-          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>{user?.email}</span>
+          <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
+            {user?.name} ({user?.email}){isSuperAdmin ? ' - Super admin' : ''}
+          </span>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/change-password')}>Change password</button>
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => {

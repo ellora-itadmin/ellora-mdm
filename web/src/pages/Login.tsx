@@ -15,8 +15,8 @@ export default function Login() {
     e.preventDefault();
     setError('');
     try {
-      await login(email.trim(), password);
-      navigate('/');
+      const u = await login(email.trim(), password);
+      navigate(u.must_change_password ? '/change-password' : '/');
     } catch (err: any) {
       setError(err.message || 'Login failed');
     }

@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 
 const app = new Hono();
 app.use('*', requireAuth);
+app.use('*', require('../permissions').requireModule('policies'));
 
 app.get('/', async (c) => {
   const db = wrap(c.env.DB);

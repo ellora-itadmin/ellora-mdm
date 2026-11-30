@@ -5,8 +5,11 @@ import { StatusBadge, ComplianceBadge, PlatformBadge } from '../components/Statu
 import { formatIST } from '../utils/formatDate';
 import AppUsage from '../components/AppUsage';
 import Icon from '../components/Icon';
+import { useAuth } from '../AuthContext';
 
 export default function DeviceDetail() {
+  const { can } = useAuth();
+  const canManage = can('devices', 'manage');
   const { id } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
@@ -52,7 +55,8 @@ export default function DeviceDetail() {
 
   function load() {
     setLoading(true);
-    Promise.all([api.getDevice(id!), api.getPolicies()])
+    // Users without access to the Policies module simply see no policy list.
+    Promise.all([api.getDevice(id!), api.getPolicies().catch(() => ({ policies: [] }))])
       .then(([d, p]) => {
         setData(d);
         setPolicies(p.policies);
@@ -113,7 +117,7 @@ export default function DeviceDetail() {
             <ComplianceBadge compliance={device.compliance} />
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        {canManage && <div style={{ display: 'flex', gap: 10 }}>
           <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('lock')}>Lock</button>
           <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('restart')}>Restart</button>
           <button className="btn btn-secondary" disabled={busy} onClick={() => runCommand('get_log')} title="Ask the agent to send its recent log">Fetch Log</button>
@@ -128,7 +132,7 @@ export default function DeviceDetail() {
           )}
           <button className="btn btn-danger" disabled={busy} onClick={() => setConfirmWipe(true)}>Wipe</button>
           <button className="btn btn-secondary" disabled={busy} onClick={() => setConfirmDelete(true)} title="Remove this device from Ellora MDM">Delete</button>
-        </div>
+        </div>}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
@@ -196,6 +200,7 @@ export default function DeviceDetail() {
               <button
                 key={p.id}
                 className={`btn btn-sm ${assigned ? 'btn-primary' : 'btn-secondary'}`}
+                disabled={!canManage}
                 onClick={() => togglePolicy(p.id, assigned)}
               >
                 {assigned ? <Icon name="check" size={13} /> : <Icon name="plus" size={13} />} {p.name}

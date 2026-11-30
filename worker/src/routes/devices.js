@@ -4,9 +4,13 @@ const { v4: uuidv4 } = require('uuid');
 const { wrap } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { sweep } = require('../sweep');
+const { requireModule } = require('../permissions');
 
 const app = new Hono();
 app.use('*', requireAuth);
+// Overview numbers belong to the Dashboard module; everything else here is the Devices module.
+// Reading needs "view", any change (commands, delete, rollout, policy assignment) needs "manage".
+app.use('*', requireModule((c) => (c.req.path.endsWith('/stats/overview') ? 'dashboard' : 'devices')));
 
 // The new Windows password lives in a pending reset_password command's payload
 // only until the device applies it. It must never be echoed back to the browser.

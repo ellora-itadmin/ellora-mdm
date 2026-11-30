@@ -55,3 +55,6 @@ INSERT INTO alerts (device_id, type, severity, message) VALUES
   (3, 'offline', 'critical', 'Device has been offline for more than 24 hours.'),
   (3, 'compliance', 'warning', 'Disk encryption is not enabled on this device.'),
   (4, 'enrollment', 'info', 'Device enrolled but pending first check-in.');
+
+-- The seeded admin is the super admin.
+UPDATE users SET role = 'super_admin' WHERE email = 'admin@elloraepc.com';

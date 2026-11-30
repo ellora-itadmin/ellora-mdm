@@ -28,6 +28,10 @@ async function request(path: string, options: RequestInit = {}) {
     window.location.href = '/login';
     throw new Error('Unauthorized');
   }
+  if (res.status === 403 && data.code === 'password_change_required') {
+    window.location.href = '/change-password';
+    throw new Error(data.error);
+  }
   if (!res.ok) {
     throw new Error(data.error || `Request failed: ${res.status}`);
   }
@@ -37,6 +41,15 @@ async function request(path: string, options: RequestInit = {}) {
 export const api = {
   login: (email: string, password: string) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+
+  me: () => request('/auth/me'),
+  changePassword: (current_password: string, new_password: string) =>
+    request('/auth/change-password', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
+
+  getUsers: () => request('/users'),
+  createUser: (payload: any) => request('/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUser: (id: number, payload: any) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteUser: (id: number) => request(`/users/${id}`, { method: 'DELETE' }),
 
   getOverview: () => request('/devices/stats/overview'),
   getDevices: (params: Record<string, string> = {}) => {

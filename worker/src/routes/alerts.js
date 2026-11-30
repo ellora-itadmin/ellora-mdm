@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 
 const app = new Hono();
 app.use('*', requireAuth);
+app.use('*', require('../permissions').requireModule('alerts'));
 
 app.get('/', async (c) => {
   const { resolved } = c.req.query();

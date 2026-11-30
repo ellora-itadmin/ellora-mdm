@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { StatusBadge, ComplianceBadge, PlatformBadge } from '../components/StatusBadge';
 import { formatIST, daysSince } from '../utils/formatDate';
+import { useAuth } from '../AuthContext';
 
 // Must match AgentCore.AgentVersion / UpdateDownloadUrl in the desktop agent
 // (desktop-agent/AgentCore.cs) — bump both together whenever a new build is
@@ -12,6 +13,7 @@ const AGENT_DOWNLOAD_URL = 'https://ellora-mdm-web.it-admin-cf1.workers.dev/agen
 
 export default function Devices() {
   const navigate = useNavigate();
+  const canManage = useAuth().can('devices', 'manage');
   const [devices, setDevices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
@@ -86,12 +88,12 @@ export default function Devices() {
           <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>{devices.length} device(s)</p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          {outdatedCount > 0 && (
+          {canManage && outdatedCount > 0 && (
             <button className="btn btn-secondary" disabled={rollingOut} onClick={handleRollout}>
               {rollingOut ? 'Rolling out…' : `Rollout Update (${outdatedCount} outdated)`}
             </button>
           )}
-          <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Device</button>
+          {canManage && <button className="btn btn-primary" onClick={() => setShowAdd(true)}>+ Add Device</button>}
         </div>
       </div>
 
@@ -180,7 +182,7 @@ export default function Devices() {
                       {d.agent_elevated === 0 ? ' · not admin' : ''}
                     </td>
                     <td>
-                      <button className="btn btn-sm btn-secondary" onClick={(e) => handleDelete(e, d.id, d.name)}>Delete</button>
+                      {canManage && <button className="btn btn-sm btn-secondary" onClick={(e) => handleDelete(e, d.id, d.name)}>Delete</button>}
                     </td>
                   </tr>
                 );

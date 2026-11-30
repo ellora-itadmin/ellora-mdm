@@ -15,6 +15,7 @@ app.use('*', cors());
 app.get('/api/health', (c) => c.json(c.env.DEBUG_WRITES ? { ok: true, service: 'ellora-mdm-server', ...require('./db').stats } : { ok: true, service: 'ellora-mdm-server' }));
 
 app.route('/api/auth', authRoutes);
+app.route('/api/users', require('./routes/users'));
 app.route('/api/devices', deviceRoutes);
 app.route('/api/policies', policyRoutes);
 app.route('/api/alerts', alertRoutes);

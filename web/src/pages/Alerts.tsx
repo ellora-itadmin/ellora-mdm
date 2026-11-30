@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
+import { useAuth } from '../AuthContext';
 import { SeverityBadge } from '../components/StatusBadge';
 import { formatIST } from '../utils/formatDate';
 
 export default function Alerts() {
+  const canManage = useAuth().can('alerts', 'manage');
   const [alerts, setAlerts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showResolved, setShowResolved] = useState(false);
@@ -58,7 +60,7 @@ export default function Alerts() {
                   <td>{formatIST(a.created_at)}</td>
                   <td>{a.resolved ? <span className="badge badge-success">Resolved</span> : <span className="badge badge-warning">Open</span>}</td>
                   <td>
-                    {!a.resolved && (
+                    {!a.resolved && canManage && (
                       <button className="btn btn-secondary btn-sm" onClick={() => resolve(a.id)}>Resolve</button>
                     )}
                   </td>

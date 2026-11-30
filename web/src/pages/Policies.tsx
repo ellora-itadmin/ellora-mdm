@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { useAuth } from '../AuthContext';
 
 const emptyForm = { id: null as number | null, name: '', platform: 'windows', require_password: true, require_encryption: true, auto_lock_minutes: 5 };
 
 export default function Policies() {
+  const canManage = useAuth().can('policies', 'manage');
   const [policies, setPolicies] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -57,7 +59,7 @@ export default function Policies() {
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Policies</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Security policies applied to enrolled devices</p>
         </div>
-        <button className="btn btn-primary" onClick={openNew}>+ New Policy</button>
+        {canManage && <button className="btn btn-primary" onClick={openNew}>+ New Policy</button>}
       </div>
 
       {loading ? (
@@ -77,8 +79,8 @@ export default function Policies() {
                 <div>Assigned devices: <strong style={{ color: 'var(--text)' }}>{p.device_count}</strong></div>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: 'center' }} onClick={() => openEdit(p)}>Edit</button>
-                <button className="btn btn-danger btn-sm" style={{ flex: 1, justifyContent: 'center' }} onClick={() => handleDelete(p.id)}>Delete</button>
+                {canManage && <button className="btn btn-secondary btn-sm" style={{ flex: 1, justifyContent: 'center' }} onClick={() => openEdit(p)}>Edit</button>}
+                {canManage && <button className="btn btn-danger btn-sm" style={{ flex: 1, justifyContent: 'center' }} onClick={() => handleDelete(p.id)}>Delete</button>}
               </div>
             </div>
           ))}

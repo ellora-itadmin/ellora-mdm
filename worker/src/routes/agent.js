@@ -268,7 +268,7 @@ app.post('/verify-admin-password', requireAgentToken, async (c) => {
   if (!password) return c.json({ valid: false, error: 'password is required' }, 400);
 
   const db = wrap(c.env.DB);
-  const admin = await db.prepare('SELECT password_hash FROM users ORDER BY id ASC LIMIT 1').get();
+  const admin = await db.prepare("SELECT password_hash FROM users WHERE role = 'super_admin' AND active = 1 ORDER BY id ASC LIMIT 1").get();
   if (!admin) return c.json({ valid: false }, 200);
 
   const valid = bcrypt.compareSync(password, admin.password_hash);
