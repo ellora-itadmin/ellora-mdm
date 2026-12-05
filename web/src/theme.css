@@ -1,6 +1,7 @@
 /* ==========================================================================
    Ellora MDM - applies the M/s Ellora EPC Pvt. Ltd. Brand Identity Guidelines v1.0
-   Palette (s.09): Ellora Blue #3B4872, Mist Grey #EAEAEA, White, Black. No other hues.
+   Palette (s.09): Ellora Blue #3B4872, Mist Grey #EAEAEA, White, Black for all brand surfaces.
+   Exception (owner-approved): standard green/amber/red for status and alert indicators only.
    Type (s.10): Cambria headings (Georgia fallback), Montserrat sub-heads/captions/eyebrows,
                 Poppins buttons, Roboto body/UI.
    Layout (s.11): white-led, blue band as header device, 8px baseline, 24px gutters.
@@ -32,11 +33,12 @@
   --text: var(--black);
   --text-muted: #666666;    /* never lighter than #767676 on white (s.09 accessibility) */
 
-  /* Status without new hues: blue tints, grey, black. Meaning is also carried by the label. */
-  --success: var(--blue);   --success-bg: var(--blue-20);
+  /* Functional status colours: standard UI convention (green / amber / red), WCAG AA on their tints.
+     Used only for status and alerts; all brand surfaces stay on the four-colour palette. */
+  --success: #1B7F4B;       --success-bg: #E3F4EA;
   --info: var(--blue);      --info-bg: var(--blue-10);
-  --warning: var(--black);  --warning-bg: var(--mist);
-  --danger: var(--black);   --danger-bg: var(--white);
+  --warning: #9A5B00;       --warning-bg: #FFF1D1;
+  --danger: #C62828;        --danger-bg: #FDE7E7;
 
   --radius: 6px;
   --radius-btn: 5px;
@@ -117,8 +119,8 @@ button { font-family: inherit; cursor: pointer; }
 .btn-primary:hover { background: var(--navy-light); }
 .btn-secondary { background: var(--white); color: var(--blue); border-color: var(--blue); }
 .btn-secondary:hover { background: var(--blue-10); }
-.btn-danger { background: var(--black); color: var(--white); }
-.btn-danger:hover { background: #222; }
+.btn-danger { background: var(--danger); color: var(--white); }
+.btn-danger:hover { background: #A81F1F; }
 .btn-sm { padding: 5px 11px; font-size: 12px; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -144,11 +146,10 @@ button { font-family: inherit; cursor: pointer; }
   border: 1px solid transparent;
 }
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.badge-success { background: var(--blue-20); color: var(--blue); }
-.badge-info { background: var(--blue-10); color: var(--blue); }
-.badge-warning { background: var(--mist); color: var(--black); }
-.badge-warning::before { background: transparent; border: 1.5px solid var(--black); }
-.badge-danger { background: var(--black); color: var(--white); }
+.badge-success { background: var(--success-bg); color: var(--success); }
+.badge-info { background: var(--info-bg); color: var(--info); }
+.badge-warning { background: var(--warning-bg); color: var(--warning); }
+.badge-danger { background: var(--danger-bg); color: var(--danger); }
 .badge-neutral { background: var(--mist); color: var(--text-muted); }
 
 /* ---- Inputs ---- */
