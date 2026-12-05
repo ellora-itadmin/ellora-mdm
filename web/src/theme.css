@@ -205,7 +205,41 @@ div[style*='position: fixed'] > .card { border-radius: var(--radius); }
 
 /* ---- Blue band + header (s.11: Blue Band recurring structural device; letterhead 2pt blue rule) ---- */
 .top-band { height: 6px; background: var(--blue); }
-.app-header { border-bottom: 2px solid var(--blue); background: var(--white); }
+.app-header { border-bottom: 1px solid var(--mist); background: var(--white); }
+.hdr-title { display: flex; flex-direction: column; min-width: 160px; line-height: 1.15; }
+.hdr-title .name { font-family: var(--font-display-sans); font-size: 15px; font-weight: 600; color: var(--black); margin-top: 3px; }
+.hdr-sep { width: 1px; height: 32px; background: var(--mist); flex: none; }
+.icon-btn {
+  position: relative; display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: var(--radius-btn); border: 1px solid transparent; background: transparent;
+  color: var(--blue); transition: background 0.15s ease;
+}
+.icon-btn:hover { background: var(--blue-10); }
+.icon-btn .count {
+  position: absolute; top: 2px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 9px; background: var(--danger); color: #fff; font: 700 10px/17px var(--font-display-sans);
+  text-align: center; border: 2px solid #fff; box-sizing: content-box; transform: translate(25%, -25%) scale(0.9);
+}
+.user-chip {
+  display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 4px; border-radius: 999px;
+  border: 1px solid var(--mist); background: var(--white); transition: background 0.15s ease, border-color 0.15s ease;
+}
+.user-chip:hover, .user-chip[aria-expanded='true'] { background: var(--mist-50); border-color: var(--blue-40); }
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #fff; flex: none;
+  display: grid; place-items: center; font: 700 13px var(--font-display-sans);
+}
+.menu {
+  position: absolute; right: 0; top: calc(100% + 8px); width: 248px; z-index: 50; background: var(--white);
+  border: 1px solid var(--blue-40); border-radius: var(--radius); padding: 6px; animation: fade 0.15s ease-out both;
+}
+.menu-head { padding: 10px 12px 12px; border-bottom: 1px solid var(--mist); margin-bottom: 6px; }
+.menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: none; background: none;
+  border-radius: 4px; font-size: 13.5px; color: var(--black); text-align: left;
+}
+.menu-item:hover { background: var(--blue-10); color: var(--blue); }
+.menu-item.danger:hover { background: var(--danger-bg); color: var(--danger); }
 
 /* ---- Sidebar ---- */
 .nav-link {
@@ -238,15 +272,16 @@ div[style*='position: fixed'] > .card { border-radius: var(--radius); }
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 360px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 460px;
   padding: 6px 6px 6px 14px;
-  border-radius: var(--radius-btn);
-  border: 1px solid var(--blue-40);
-  background: var(--white);
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--mist-50);
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.search-pill:hover { border-color: var(--blue-80); }
-.search-pill:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-20); }
+.search-pill:hover { background: var(--mist); }
+.search-pill:focus-within { background: var(--white); border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-20); }
 .search-pill input {
   border: none !important;
   box-shadow: none !important;
