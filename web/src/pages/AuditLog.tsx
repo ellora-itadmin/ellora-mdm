@@ -52,7 +52,7 @@ export default function AuditLog() {
 
   return (
     <div>
-      <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Audit Log</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Audit log</h1>
       <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 20 }}>
         Who did what in the dashboard. Newest first; entries are kept for one year. Passwords are never recorded.
       </p>

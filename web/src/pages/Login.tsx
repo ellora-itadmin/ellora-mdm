@@ -23,27 +23,31 @@ export default function Login() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg)' }}>
-      <div className="hero login-hero" style={{ flex: 1.1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '64px 56px' }}>
-        <div className="blob b1" /><div className="blob b2" /><div className="blob b3" /><div className="grain" />
-        <div style={{ position: 'relative', maxWidth: 520 }}>
-          <div style={{ fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7, marginBottom: 18 }}>Ellora EPC Pvt. Ltd.</div>
-          <div style={{ fontFamily: 'var(--font-display)', fontSize: 56, lineHeight: 1.04, letterSpacing: '-0.03em', fontWeight: 300 }}>
-            Every device,<br />quietly in order.
+    <div style={{ minHeight: '100vh', display: 'flex', background: 'var(--white)' }}>
+      <div className="hero login-hero" style={{ flex: 0.9, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '64px 56px' }}>
+        <div className="layers" />
+        <div style={{ position: 'relative', maxWidth: 480 }}>
+          <div style={{ fontFamily: 'var(--font-display-sans)', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 16 }}>
+            M/s Ellora EPC Pvt. Ltd.
           </div>
-          <p style={{ marginTop: 22, fontSize: 15, opacity: 0.75, lineHeight: 1.6, maxWidth: 420 }}>
-            Monitor, secure and manage your fleet from one calm place.
+          <div style={{ fontFamily: 'var(--font-serif)', fontSize: 40, lineHeight: 1.12, fontWeight: 700 }}>
+            One Ellora, We Commit, We Deliver
+          </div>
+          <p style={{ marginTop: 20, fontSize: 15, lineHeight: 1.6, maxWidth: 400 }}>
+            Device management for every laptop and workstation in the Ellora fleet.
           </p>
         </div>
       </div>
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
-      <div style={{ width: 360, animation: 'rise 0.8s var(--ease) both' }}>
-        <div style={{ marginBottom: 36 }}>
-          <Logo size={30} />
-        </div>
-        <h1 style={{ marginBottom: 6 }}>Welcome back</h1>
+      <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32 }}>
+      {/* Brand logo top-right, 1.5X clear space preserved (s.06, s.11) */}
+      <div style={{ position: 'absolute', top: 32, right: 40 }}>
+        <Logo size={44} />
+      </div>
+      <div style={{ width: 360, animation: 'rise 0.35s ease-out both' }}>
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Device management</div>
+        <h1 style={{ marginBottom: 8 }}>Sign in</h1>
         <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 28 }}>
-          Sign in to manage your organization's devices.
+          Use the account issued to you by the administrator.
         </p>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>

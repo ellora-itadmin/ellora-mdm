@@ -244,7 +244,7 @@ export default function Devices() {
           onClick={() => { setShowAdd(false); setCreatedInfo(null); }}
         >
           <div className="card" style={{ padding: 26, width: 420 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Add Device</h3>
+            <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Add device</h3>
             {createdInfo ? (
               <div>
                 <p style={{ fontSize: 14, marginBottom: 10 }}>

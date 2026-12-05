@@ -136,7 +136,7 @@ export default function DeviceDetail() {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
         <div className="card" style={{ padding: 20 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Hardware Info</h3>
+          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Hardware info</h3>
           <InfoRow label="Serial Number" value={device.serial_number || '—'} />
           <InfoRow label="OS Version" value={device.os_version || '—'} />
           <InfoRow label="Architecture" value={device.arch || '—'} />
@@ -174,7 +174,7 @@ export default function DeviceDetail() {
         </div>
 
         <div className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column' }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Installed Software</h3>
+          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Installed software</h3>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>{software.length} package(s)</p>
           <div style={{ maxHeight: 420, overflowY: 'auto', paddingRight: 4 }}>
             {software.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>No software reported yet.</p>}
@@ -191,7 +191,7 @@ export default function DeviceDetail() {
       {can('devices.usage') && <AppUsage deviceId={id!} />}
 
       <div className="card" style={{ padding: 20, marginBottom: 16 }}>
-        <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Policy Assignments</h3>
+        <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Policy assignments</h3>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           {policies.map((p: any) => {
             const assigned = assignedIds.has(p.id);
@@ -211,7 +211,7 @@ export default function DeviceDetail() {
       </div>
 
       <div className="card" style={{ padding: 20 }}>
-        <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Command History</h3>
+        <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Command history</h3>
         <table>
           <thead>
             <tr><th>Type</th><th>Status</th><th>Result</th><th>Requested By</th><th>Created</th><th>Completed</th></tr>
@@ -236,7 +236,7 @@ export default function DeviceDetail() {
 
       {can('devices.events') && <div className="card" style={{ padding: 20, marginTop: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Audit / Event Log</h3>
+          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Audit and event log</h3>
           <select value={eventLevel} onChange={(e) => setEventLevel(e.target.value as any)}>
             <option value="critical">Critical only</option>
             <option value="error">Critical + Errors</option>

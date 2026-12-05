@@ -1,43 +1,52 @@
 /* ==========================================================================
-   Ellora MDM design system
-   Animation: Apple (springs, restraint)   UI: Linear (dense, hairlines)
-   Type: Pentagram (serif display + tight sans)   Minimal: Muji (no clutter)
-   Search: Airbnb (pill)   Art direction: Aesop (warm paper, earth tones)
-   Dashboards: Notion (calm blocks)   Landing: Stripe (gradient hero)
-   Interaction: Framer (lift, press, stagger)
+   Ellora MDM - applies the M/s Ellora EPC Pvt. Ltd. Brand Identity Guidelines v1.0
+   Palette (s.09): Ellora Blue #3B4872, Mist Grey #EAEAEA, White, Black. No other hues.
+   Type (s.10): Cambria headings (Georgia fallback), Montserrat sub-heads/captions/eyebrows,
+                Poppins buttons, Roboto body/UI.
+   Layout (s.11): white-led, blue band as header device, 8px baseline, 24px gutters.
+   Web (s.17): buttons Ellora Blue, white Poppins SemiBold labels, 4-6px corners;
+               links Ellora Blue, underlined on hover only.
    ========================================================================== */
 :root {
-  /* Aesop / Muji palette: warm paper, ink, clay */
-  --navy: #1F1D1A;          /* ink (kept name so existing pages inherit) */
-  --navy-light: #38342E;
-  --accent: #8C5A34;        /* clay */
-  --accent-light: #B07B52;
-  --bg: #F7F4EE;            /* paper */
-  --card-bg: #FFFFFF;
-  --surface: #FBF9F5;
-  --border: #E8E3DA;
-  --border-strong: #D8D1C4;
-  --text: #1F1D1A;
-  --text-muted: #7A746A;
-  --success: #4F7A4A;
-  --success-bg: #EAF1E6;
-  --warning: #A8741F;
-  --warning-bg: #F7EEDB;
-  --danger: #A63D2F;
-  --danger-bg: #F6E4E0;
-  --info: #5B5A8A;
-  --info-bg: #ECEBF4;
+  --blue: #3B4872;
+  --blue-80: #626D8E;
+  --blue-60: #8991AA;
+  --blue-40: #B1B6C7;
+  --blue-20: #D8DAE3;
+  --blue-10: #ECEDF1;
+  --mist: #EAEAEA;
+  --mist-50: #F5F5F5;       /* Mist Grey at 50%: hairlines / table fills */
+  --white: #FFFFFF;
+  --black: #000000;
 
-  --radius: 12px;
+  /* Legacy token names used across the pages, now mapped to the brand palette */
+  --navy: var(--blue);
+  --navy-light: #2F3A5C;    /* Ellora Blue pressed state (darker shade of the same hue) */
+  --accent: var(--blue);
+  --accent-light: var(--blue-80);
+  --bg: var(--white);
+  --card-bg: var(--white);
+  --surface: var(--mist-50);
+  --border: var(--mist);
+  --border-strong: var(--blue-40);
+  --text: var(--black);
+  --text-muted: #666666;    /* never lighter than #767676 on white (s.09 accessibility) */
+
+  /* Status without new hues: blue tints, grey, black. Meaning is also carried by the label. */
+  --success: var(--blue);   --success-bg: var(--blue-20);
+  --info: var(--blue);      --info-bg: var(--blue-10);
+  --warning: var(--black);  --warning-bg: var(--mist);
+  --danger: var(--black);   --danger-bg: var(--white);
+
+  --radius: 6px;
+  --radius-btn: 5px;
   --shadow: none;
-  --shadow-lift: 0 8px 24px -8px rgba(31, 29, 26, 0.14), 0 2px 6px rgba(31, 29, 26, 0.05);
 
-  /* Apple-style easing */
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Roboto', Calibri, Arial, sans-serif;
+  --font-display-sans: 'Montserrat', 'Poppins', Arial, sans-serif;
+  --font-button: 'Poppins', 'Montserrat', Arial, sans-serif;
+  --font-serif: Cambria, Georgia, serif;
+  --font-display: var(--font-serif);
 }
 
 * { box-sizing: border-box; }
@@ -48,189 +57,195 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
-  letter-spacing: -0.006em;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--white);
+  color: var(--black);
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: 'cv11', 'ss01';
 }
 
-::selection { background: rgba(140, 90, 52, 0.22); }
+::selection { background: var(--blue-20); }
 
-a { color: var(--accent); text-decoration: none; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
 
-/* ---- Typography (Pentagram): serif display, quiet sans body ---- */
+/* ---- Typography (s.10) ---- */
 h1, h2 {
-  font-family: var(--font-display);
-  font-weight: 400 !important;
-  letter-spacing: -0.025em;
-  line-height: 1.12;
+  font-family: var(--font-serif);
+  font-weight: 700 !important;
+  color: var(--blue);
+  letter-spacing: 0;
+  margin-top: 0;
 }
-h1 { font-size: 34px !important; margin-top: 0; }
-h2 { font-size: 22px !important; }
-h3 { font-weight: 600 !important; letter-spacing: -0.012em; }
-h1 + p { font-size: 15px !important; max-width: 62ch; }
+h1 { font-size: 32px !important; line-height: 1.1; }
+h2 { font-size: 22px !important; line-height: 1.15; }
+h3 {
+  font-family: var(--font-display-sans);
+  font-size: 15px;
+  font-weight: 600 !important;
+  color: var(--black);
+}
+h1 + p { font-size: 15px !important; max-width: 65ch; }
 
-/* ---- Buttons (Framer: lift on hover, press on click) ---- */
+/* Eyebrow / kicker: Montserrat bold, ALL CAPS, +60 tracking - the only place caps are allowed */
+.eyebrow, th, kbd {
+  font-family: var(--font-display-sans);
+}
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--blue);
+}
+
+/* ---- Buttons (s.17): Ellora Blue, white Poppins SemiBold, 4-6px corners ---- */
 button { font-family: inherit; cursor: pointer; }
 
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 15px;
-  border-radius: 999px;
+  padding: 9px 16px;
+  border-radius: var(--radius-btn);
   border: 1px solid transparent;
+  font-family: var(--font-button);
   font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.005em;
-  transition: transform 0.35s var(--spring), background 0.2s var(--ease),
-    border-color 0.2s var(--ease), box-shadow 0.25s var(--ease), color 0.2s var(--ease);
-  will-change: transform;
+  font-weight: 600;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.btn:hover { transform: translateY(-1px); }
-.btn:active { transform: translateY(0) scale(0.97); transition-duration: 0.1s; }
-.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.btn-primary { background: var(--navy); color: #fff; }
-.btn-primary:hover { background: var(--navy-light); box-shadow: var(--shadow-lift); }
-.btn-secondary { background: transparent; color: var(--text); border-color: var(--border-strong); }
-.btn-secondary:hover { background: #fff; border-color: var(--text-muted); }
-.btn-danger { background: var(--danger); color: #fff; }
-.btn-danger:hover { background: #8d3226; box-shadow: var(--shadow-lift); }
-.btn-sm { padding: 5px 12px; font-size: 12px; }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.btn-primary { background: var(--blue); color: var(--white); }
+.btn-primary:hover { background: var(--navy-light); }
+.btn-secondary { background: var(--white); color: var(--blue); border-color: var(--blue); }
+.btn-secondary:hover { background: var(--blue-10); }
+.btn-danger { background: var(--black); color: var(--white); }
+.btn-danger:hover { background: #222; }
+.btn-sm { padding: 5px 11px; font-size: 12px; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* ---- Cards (Muji: hairline, no shadow; lift only when interactive) ---- */
+/* ---- Cards: white field, Mist hairline, no shadow ---- */
 .card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
+  background: var(--white);
+  border: 1px solid var(--mist);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: none;
 }
-.stat { transition: transform 0.4s var(--ease), box-shadow 0.4s var(--ease), border-color 0.3s var(--ease); }
-.stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: var(--border-strong); }
+.stat { border-top: 3px solid var(--blue); }
 
-/* ---- Badges (Aesop: muted, with a status dot) ---- */
+/* ---- Badges: label always present; shape/weight (not hue) separates states ---- */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
+  padding: 2px 9px;
+  border-radius: 4px;
+  font-family: var(--font-display-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
 }
-.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.85; }
-.badge-success { background: var(--success-bg); color: var(--success); }
-.badge-warning { background: var(--warning-bg); color: var(--warning); }
-.badge-danger { background: var(--danger-bg); color: var(--danger); }
-.badge-info { background: var(--info-bg); color: var(--info); }
-.badge-neutral { background: #EFEBE3; color: var(--text-muted); }
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge-success { background: var(--blue-20); color: var(--blue); }
+.badge-info { background: var(--blue-10); color: var(--blue); }
+.badge-warning { background: var(--mist); color: var(--black); }
+.badge-warning::before { background: transparent; border: 1.5px solid var(--black); }
+.badge-danger { background: var(--black); color: var(--white); }
+.badge-neutral { background: var(--mist); color: var(--text-muted); }
 
 /* ---- Inputs ---- */
 input, select, textarea {
   font-family: inherit;
   font-size: 14px;
   padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  background: #fff;
-  color: var(--text);
-  transition: border-color 0.2s var(--ease), box-shadow 0.25s var(--ease);
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--blue-40);
+  background: var(--white);
+  color: var(--black);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-input::placeholder, textarea::placeholder { color: #AEA79A; }
-input:hover, select:hover, textarea:hover { border-color: var(--text-muted); }
+input::placeholder, textarea::placeholder { color: #767676; }
+input:hover, select:hover, textarea:hover { border-color: var(--blue-80); }
 input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(140, 90, 52, 0.14);
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-20);
 }
-input[type='checkbox'] { accent-color: var(--accent); width: 15px; height: 15px; padding: 0; }
-label { font-size: 12px; font-weight: 500; color: var(--text-muted); letter-spacing: 0.01em; }
+input[type='checkbox'] { accent-color: var(--blue); width: 15px; height: 15px; padding: 0; }
+label { font-size: 12.5px; font-weight: 500; color: #333; }
 
-/* ---- Tables (Linear: dense rows, hairlines, quiet headers) ---- */
+/* ---- Tables: Mist header band, hairline rows ---- */
 table { border-collapse: collapse; width: 100%; }
 th {
   text-align: left;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  color: var(--blue);
   padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--mist-50);
+  border-bottom: 1px solid var(--mist);
 }
-td { padding: 11px 16px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+td { padding: 11px 16px; border-bottom: 1px solid var(--mist); font-size: 13.5px; }
 tr:last-child td { border-bottom: none; }
-tbody tr { transition: background 0.15s var(--ease); }
-tbody tr:hover { background: var(--surface); cursor: pointer; }
+tbody tr:hover { background: var(--mist-50); cursor: pointer; }
 
-/* ---- Page entrance + stagger (Apple / Framer) ---- */
-@keyframes rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
+/* ---- Motion: restrained. A short fade-in only (Golden Rule: choose restraint) ---- */
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes pop {
-  from { opacity: 0; transform: scale(0.96) translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-.page > div > * { animation: rise 0.6s var(--ease) both; }
-.page > div > *:nth-child(1) { animation-delay: 0ms; }
-.page > div > *:nth-child(2) { animation-delay: 60ms; }
-.page > div > *:nth-child(3) { animation-delay: 120ms; }
-.page > div > *:nth-child(4) { animation-delay: 180ms; }
-.page > div > *:nth-child(5) { animation-delay: 240ms; }
-.page > div > *:nth-child(n + 6) { animation-delay: 300ms; }
+.page > div > * { animation: rise 0.35s ease-out both; }
+.page > div > *:nth-child(2) { animation-delay: 40ms; }
+.page > div > *:nth-child(3) { animation-delay: 80ms; }
+.page > div > *:nth-child(n + 4) { animation-delay: 120ms; }
 
-/* modals: any fixed overlay gets a soft fade, its first card pops */
-div[style*='position: fixed'] { animation: fade 0.2s var(--ease) both; backdrop-filter: blur(6px); }
-div[style*='position: fixed'] > .card { animation: pop 0.4s var(--spring) both; }
+/* Modals: Ellora Blue scrim, no blur or effects */
+div[style*='position: fixed'] { background: rgba(59, 72, 114, 0.5) !important; animation: fade 0.15s ease-out both; }
+div[style*='position: fixed'] > .card { border-radius: var(--radius); }
 
-/* ---- Sidebar (Linear) ---- */
+/* ---- Blue band + header (s.11: Blue Band recurring structural device; letterhead 2pt blue rule) ---- */
+.top-band { height: 6px; background: var(--blue); }
+.app-header { border-bottom: 2px solid var(--blue); background: var(--white); }
+
+/* ---- Sidebar ---- */
 .nav-link {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
-  border-radius: 8px;
-  color: var(--text-muted);
-  font-size: 13.5px;
+  padding: 9px 14px;
+  border-radius: var(--radius-btn);
+  color: #333;
+  font-family: var(--font-display-sans);
+  font-size: 13px;
   font-weight: 500;
-  transition: background 0.2s var(--ease), color 0.2s var(--ease), transform 0.3s var(--spring);
+  transition: background 0.15s ease, color 0.15s ease;
 }
-.nav-link:hover { color: var(--text); background: rgba(31, 29, 26, 0.05); transform: translateX(2px); }
-.nav-link.active { color: var(--text); background: #fff; box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(31, 29, 26, 0.04); }
+.nav-link:hover { background: var(--mist-50); color: var(--blue); text-decoration: none; }
+.nav-link.active { background: var(--blue-10); color: var(--blue); font-weight: 700; }
 .nav-link.active::before {
   content: '';
   position: absolute;
-  left: -9px;
-  top: 8px;
-  bottom: 8px;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
   width: 3px;
-  border-radius: 3px;
-  background: var(--accent);
-  animation: fade 0.3s var(--ease);
+  border-radius: 2px;
+  background: var(--blue);
 }
 
-/* ---- Airbnb-style search pill ---- */
+/* ---- Search ---- */
 .search-pill {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 360px;
   max-width: 100%;
-  padding: 7px 8px 7px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(31, 29, 26, 0.04);
-  transition: box-shadow 0.3s var(--ease), border-color 0.2s var(--ease);
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--blue-40);
+  background: var(--white);
 }
-.search-pill:hover, .search-pill:focus-within { box-shadow: var(--shadow-lift); border-color: var(--border-strong); }
+.search-pill:hover { border-color: var(--blue-80); }
+.search-pill:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-20); }
 .search-pill input {
   border: none !important;
   box-shadow: none !important;
@@ -245,34 +260,32 @@ div[style*='position: fixed'] > .card { animation: pop 0.4s var(--spring) both; 
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  border-radius: 4px;
+  background: var(--blue);
+  color: var(--white);
   flex: none;
 }
 kbd {
-  font-family: var(--font-sans);
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 5px;
-  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  border: 1px solid var(--blue-40);
   color: var(--text-muted);
-  background: var(--surface);
+  background: var(--mist-50);
 }
 .search-results {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 6px);
   left: 0;
   right: 0;
   z-index: 40;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow-lift);
-  padding: 6px;
+  background: var(--white);
+  border: 1px solid var(--blue-40);
+  border-radius: var(--radius);
+  padding: 4px;
   max-height: 380px;
   overflow: auto;
-  animation: pop 0.25s var(--ease) both;
+  animation: fade 0.15s ease-out both;
 }
 .search-item {
   display: flex;
@@ -280,48 +293,43 @@ kbd {
   justify-content: space-between;
   gap: 12px;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: 4px;
   font-size: 13.5px;
   cursor: pointer;
 }
-.search-item.active, .search-item:hover { background: var(--bg); }
-.search-item small { color: var(--text-muted); font-size: 12px; }
+.search-item.active, .search-item:hover { background: var(--blue-10); }
+.search-item small { color: var(--text-muted); font-size: 12px; font-family: var(--font-display-sans); }
 
-/* ---- Stripe-style landing / login ---- */
-@keyframes drift {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(6%, -5%) scale(1.15); }
-  100% { transform: translate(-4%, 6%) scale(1); }
+/* ---- Login ---- */
+.hero { background: var(--blue); color: var(--white); position: relative; overflow: hidden; }
+/* Layered Line device (s.13): low-opacity stacked rules echoing the column mark */
+.hero .layers {
+  position: absolute; inset: 0;
+  background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.07) 0, rgba(255,255,255,0.07) 2px, transparent 2px, transparent 22px);
 }
-.hero {
-  position: relative;
-  overflow: hidden;
-  background: #1F1D1A;
-  color: #F7F4EE;
-}
-.hero .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.55; animation: drift 14s ease-in-out infinite alternate; }
-.hero .blob.b1 { width: 460px; height: 460px; background: #B07B52; top: -120px; left: -80px; }
-.hero .blob.b2 { width: 380px; height: 380px; background: #4F7A4A; bottom: -140px; right: -60px; animation-delay: -5s; }
-.hero .blob.b3 { width: 300px; height: 300px; background: #D9B98C; top: 40%; left: 45%; opacity: 0.3; animation-delay: -9s; }
-.hero .grain { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px); background-size: 22px 22px; }
 
-/* ---- Count-up / skeleton helpers ---- */
+/* ---- Footer ---- */
+.app-footer {
+  border-top: 1px solid var(--mist);
+  padding: 14px 32px;
+  font-family: var(--font-display-sans);
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 .muted { color: var(--text-muted); }
+* { scrollbar-width: thin; scrollbar-color: var(--blue-40) transparent; }
 
-/* Scrollbars (quiet) */
-* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-
-/* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-delay: 0ms !important;
-    transition-duration: 0.001ms !important;
-  }
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }
 }
 
 @media (max-width: 860px) {
   .sidebar { display: none !important; }
   .search-pill { width: 100%; }
-  h1 { font-size: 28px !important; }
+  h1 { font-size: 26px !important; }
 }

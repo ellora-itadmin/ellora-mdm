@@ -62,7 +62,7 @@ export default function Dashboard() {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}>
         <div className="card" style={{ padding: 20 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Devices by Platform</h3>
+          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Devices by platform</h3>
           {overview.byPlatform.map((p) => (
             <div key={p.platform} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
               <span style={{ textTransform: 'capitalize', fontSize: 14 }}>{p.platform}</span>
@@ -71,7 +71,7 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="card" style={{ padding: 20 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Compliance Status</h3>
+          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Compliance status</h3>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
             <span style={{ fontSize: 14 }}>Compliant</span>
             <span style={{ fontWeight: 700, color: 'var(--success)' }}>{compliant}</span>
@@ -85,7 +85,7 @@ export default function Dashboard() {
 
       <div className="card" style={{ padding: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700 }}>Recent Alerts</h3>
+          <h3 style={{ fontSize: 15, fontWeight: 700 }}>Recent alerts</h3>
           <Link to="/alerts" style={{ fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>View all <Icon name="arrow-right" /></Link>
         </div>
         {alerts.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>No open alerts. Everything looks healthy.</p>}

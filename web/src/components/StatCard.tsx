@@ -34,15 +34,14 @@ export default function StatCard({
   const animated = useCountUp(numeric ? (value as number) : 0);
   return (
     <div className="card stat" style={{ padding: '20px 22px', flex: 1, minWidth: 170 }}>
-      <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-muted)', marginBottom: 10, letterSpacing: '0.01em' }}>{label}</div>
+      <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)', marginBottom: 10 }}>{label}</div>
       <div
         style={{
-          fontFamily: 'var(--font-display)',
-          fontSize: 40,
-          fontWeight: 300,
+          fontFamily: 'var(--font-serif)',
+          fontSize: 36,
+          fontWeight: 700,
           lineHeight: 1,
-          letterSpacing: '-0.03em',
-          color: accent || 'var(--text)',
+          color: accent || 'var(--blue)',
           fontVariantNumeric: 'tabular-nums'
         }}
       >

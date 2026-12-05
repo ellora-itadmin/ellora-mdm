@@ -125,7 +125,7 @@ export default function Users() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700 }}>User Management</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700 }}>User management</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
             Create dashboard users and choose which modules each person can open or change.
           </p>
