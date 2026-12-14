@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import Logo from '../components/Logo';
 
@@ -109,6 +109,9 @@ export default function Login() {
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 24 }}>
+          <Link to="/privacy">Privacy notice</Link>: what Ellora MDM collects from company laptops.
+        </p>
       </div>
       </div>
       <style>{`@media (max-width: 860px){ .login-hero{ display:none !important; } }`}</style>

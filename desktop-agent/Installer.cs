@@ -202,6 +202,7 @@ public static class Installer
         try { RunSchtasks("/Delete /TN \"ElloraMDMUsage\" /F"); } catch { }
         try { File.Delete(StartupLauncherPath); } catch { }
         try { File.Delete(AgentConfig.ConfigPath); } catch { }
+        DeviceKey.Delete();
 
         AgentCore.Log("Deregistered: removed auto-start entries and local config. This device is now available for re-enrollment.");
 
@@ -233,30 +234,16 @@ public static class Installer
     /// </summary>
     private static (bool ok, string output) RegisterAgentTask(bool elevated)
     {
-        var runLevel = elevated ? "HIGHEST" : "LIMITED";
-        var tr = $"\\\"{AgentConfig.ExePath}\\\" --run";
+        // Defined in XML (no PowerShell string building): runs on battery, no time limit.
+        var (logonOk, logonOut) = TaskXml.Register(TaskName, AgentConfig.ExePath, "--run",
+            TaskXml.Who.CurrentUser, TaskXml.When.AtLogon, repeatEvery5Min: false, highest: elevated);
+        if (!logonOk) { AgentCore.Log($"Logon task registration failed: {logonOut.Trim()}"); return (false, logonOut); }
 
-        var (logonOk, logonOut) = RunSchtasks($"/Create /TN \"{TaskName}\" /TR \"{tr}\" /SC ONLOGON /RL {runLevel} /F");
-        if (!logonOk) return (false, logonOut);
-
-        // A second instance exits at once (single-instance mutex), so the
-        // watchdog overlapping a healthy agent is harmless.
-        RunSchtasks($"/Create /TN \"{WatchdogTaskName}\" /TR \"{tr}\" /SC MINUTE /MO 5 /RL {runLevel} /F");
-
-        var fix =
-            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries " +
-            "-StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew; " +
-            $"foreach ($n in '{TaskName}','{WatchdogTaskName}') {{ Set-ScheduledTask -TaskName $n -Settings $s | Out-Null }}";
-        var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{fix}\"")
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        using var proc = Process.Start(psi)!;
-        var err = proc.StandardError.ReadToEnd();
-        proc.WaitForExit(30_000);
-        if (proc.ExitCode != 0)
-            AgentCore.Log($"Could not relax task battery/time-limit settings: {err.Trim()}");
+        // A second instance exits at once (single-instance mutex), so the watchdog overlapping a
+        // healthy agent is harmless.
+        var (wOk, wOut) = TaskXml.Register(WatchdogTaskName, AgentConfig.ExePath, "--run",
+            TaskXml.Who.CurrentUser, TaskXml.When.AtLogon, repeatEvery5Min: true, highest: elevated);
+        if (!wOk) AgentCore.Log($"Watchdog task registration failed (the logon task still works): {wOut.Trim()}");
         return (true, "");
     }
     private static (bool ok, string output) RunSchtasks(string args)

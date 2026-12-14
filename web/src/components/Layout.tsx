@@ -127,7 +127,7 @@ export default function Layout() {
             </div>
           </main>
           <footer className="app-footer">
-            <span>M/s Ellora EPC Private Limited &middot; Confidential</span>
+            <span>M/s Ellora EPC Private Limited &middot; Confidential &middot; <Link to="/privacy">Privacy notice</Link></span>
             <span>One Ellora, We Commit, We Deliver</span>
           </footer>
         </div>

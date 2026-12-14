@@ -12,3 +12,14 @@ dist/
 **/obj/
 *.log
 .dev.vars
+
+*.zip
+
+# Device credentials and local databases (audit #4)
+agent-config.json
+*.db-wal
+*.db-shm
+*.pem
+*.key
+.ellora-mdm/
+

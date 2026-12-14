@@ -1,13 +1,10 @@
-// Thin async wrapper mimicking the better-sqlite3-style API used by the
-// original Express server (db.prepare(sql).get/all/run(...params)), but
-// backed by Cloudflare D1 (which is async).
-//
-// Usage: const db = wrap(c.env.DB); const row = await db.prepare(sql).get(a, b);
+// Thin async wrapper with a better-sqlite3 style API (db.prepare(sql).get/all/run), backed by
+// Cloudflare D1. Usage: const db = wrap(c.env.DB); const row = await db.prepare(sql).get(a, b);
 
-// Running tally of rows written (only exposed when DEBUG_WRITES is set, for local measurement).
-const stats = { rowsWritten: 0, statements: 0 };
+// Running tally of rows written (exposed only when DEBUG_WRITES is set, for local measurement).
+export const stats = { rowsWritten: 0, statements: 0 };
 
-function wrap(D1) {
+export function wrap(D1) {
   return {
     prepare(sql) {
       const stmt = D1.prepare(sql);
@@ -21,18 +18,29 @@ function wrap(D1) {
         },
         async run(...params) {
           const res = await stmt.bind(...params).run();
-          // Mirror better-sqlite3's RunResult shape used in the original code:
-          // info.lastInsertRowid
           const meta = res.meta || {};
           stats.statements++; stats.rowsWritten += meta.rows_written || 0;
-          return {
-            lastInsertRowid: meta.last_row_id,
-            changes: meta.changes
-          };
+          return { lastInsertRowid: meta.last_row_id, changes: meta.changes };
+        },
+        // Unexecuted statement, for D1.batch().
+        bind(...params) {
+          return stmt.bind(...params);
         }
       };
+    },
+    // Runs several statements in one round trip, atomically.
+    async batch(statements) {
+      if (!statements.length) return [];
+      return D1.batch(statements);
     }
   };
 }
 
-module.exports = { wrap, stats };
+// D1 stores UTC as 'YYYY-MM-DD HH:MM:SS'.
+export function parseUtc(value) {
+  return value ? Date.parse(String(value).replace(' ', 'T') + 'Z') : 0;
+}
+
+export function sqlTime(date) {
+  return date.toISOString().slice(0, 19).replace('T', ' ');
+}

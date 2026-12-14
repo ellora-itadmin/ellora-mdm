@@ -1,23 +1,24 @@
 {
-    "name":  "ellora-mdm-worker",
-    "version":  "1.0.0",
-    "private":  true,
-    "scripts":  {
-                    "dev":  "wrangler dev",
-                    "deploy":  "wrangler deploy",
-                    "migrate:local":  "wrangler d1 migrations apply ellora-mdm-db --local",
-                    "migrate:remote":  "wrangler d1 migrations apply ellora-mdm-db --remote",
-                    "seed:remote":  "wrangler d1 execute ellora-mdm-db --remote --file=./seed.sql",
-                    "seed:local":  "wrangler d1 execute ellora-mdm-db --local --file=./seed.sql",
-                    "test":  "vitest run"
-                },
-    "dependencies":  {
-                         "bcryptjs":  "^2.4.3",
-                         "hono":  "^4.6.9",
-                         "uuid":  "^9.0.1"
-                     },
-    "devDependencies":  {
-                            "vitest":  "^2.1.9",
-                            "wrangler":  "^3.90.0"
-                        }
+    "name": "ellora-mdm-worker",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "wrangler dev",
+        "deploy": "wrangler deploy",
+        "migrate:local": "wrangler d1 migrations apply ellora-mdm-db --local",
+        "migrate:remote": "wrangler d1 migrations apply ellora-mdm-db --remote",
+        "seed:local": "wrangler d1 execute ellora-mdm-db --local --file=./seed.demo.sql",
+        "create-admin": "node scripts/create-admin.mjs",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "bcryptjs": "^2.4.3",
+        "hono": "^5.0.3"
+    },
+    "devDependencies": {
+        "@cloudflare/vitest-plugin": "^1.11.3",
+        "vitest": "^4.1.12",
+        "wrangler": "^4.173.1"
+    }
 }

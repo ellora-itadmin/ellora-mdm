@@ -57,7 +57,11 @@ export default function Policies() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Policies</h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Security policies applied to enrolled devices</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, maxWidth: 680 }}>
+            Security baselines for enrolled laptops. Each laptop reports its BitLocker, firewall, Defender, screen-lock and
+            account-password state every few minutes, and the server marks it compliant or non-compliant against the
+            policies assigned to it, with the exact reasons. Non-compliance raises an alert. Settings are checked, not forced.
+          </p>
         </div>
         {can('policies.create') && <button className="btn btn-primary" onClick={openNew}>+ New Policy</button>}
       </div>
@@ -110,16 +114,18 @@ export default function Policies() {
               </div>
               <div>
                 <label>Auto-lock timeout (minutes)</label>
-                <input type="number" min={1} max={60} style={{ width: '100%', marginTop: 6 }} value={form.auto_lock_minutes} onChange={(e) => setForm({ ...form, auto_lock_minutes: Number(e.target.value) })} />
+                <input type="number" min={0} max={240} style={{ width: '100%', marginTop: 6 }} value={form.auto_lock_minutes} onChange={(e) => setForm({ ...form, auto_lock_minutes: Number(e.target.value) })} />
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>The laptop must lock after at most this many idle minutes. 0 means not checked.</p>
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <input type="checkbox" checked={form.require_password} onChange={(e) => setForm({ ...form, require_password: e.target.checked })} />
-                Require device password
+                Require a password on every local account
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <input type="checkbox" checked={form.require_encryption} onChange={(e) => setForm({ ...form, require_encryption: e.target.checked })} />
-                Require disk encryption
+                Require BitLocker on the system drive
               </label>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6 }}>Firewall and Microsoft Defender are always checked.</p>
               <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
                 <button type="button" className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setShowForm(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Save</button>

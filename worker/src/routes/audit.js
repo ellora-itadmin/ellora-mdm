@@ -1,7 +1,7 @@
-const { Hono } = require('hono');
-const { wrap } = require('../db');
-const { requireAuth } = require('../middleware/auth');
-const { requireSuperAdmin } = require('../permissions');
+import { Hono } from 'hono';
+import { wrap } from '../db.js';
+import { requireAuth } from '../middleware/auth.js';
+import { requireSuperAdmin } from '../permissions.js';
 
 // Read-only view of the audit trail. Super admin only.
 const app = new Hono();
@@ -18,9 +18,11 @@ app.get('/', async (c) => {
   sql += ' ORDER BY id DESC LIMIT ?';
   params.push(limit);
   const db = wrap(c.env.DB);
-  const entries = await db.prepare(sql).all(...params);
-  const actions = await db.prepare('SELECT DISTINCT action FROM audit_log ORDER BY action').all();
+  const [entries, actions] = await Promise.all([
+    db.prepare(sql).all(...params),
+    db.prepare('SELECT DISTINCT action FROM audit_log ORDER BY action').all()
+  ]);
   return c.json({ entries, actions: actions.map((a) => a.action) });
 });
 
-module.exports = app;
+export default app;

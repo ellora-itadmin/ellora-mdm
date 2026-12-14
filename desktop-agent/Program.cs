@@ -12,14 +12,6 @@ internal static class Program
         bool noElevate = Array.IndexOf(rawArgs, "--no-elevate") >= 0;
         var args = rawArgs.Where(a => a != "--no-elevate").ToArray();
 
-        if (args.Length > 2 && args[0] == "--prompt")
-        {
-            // Started by the background service inside the signed-in user's session
-            // to show the admin-password box (see PromptBroker).
-            PromptBroker.RunHelper(args[1], args[2]);
-            return;
-        }
-
         if (args.Length > 0 && args[0] == "--track")
         {
             // Per-user usage helper, started at every logon by a scheduled task.

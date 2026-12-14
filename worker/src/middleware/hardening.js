@@ -1,5 +1,5 @@
-const { cors } = require('hono/cors');
-const { secureHeaders } = require('hono/secure-headers');
+import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
 
 // Origins allowed to call the API from a browser. The desktop agent is not a browser, so CORS never
 // applies to it. Extra origins (for example a custom domain) can be added with the ALLOWED_ORIGINS
@@ -10,22 +10,26 @@ const DEFAULT_ORIGINS = [
   'http://localhost:4173'
 ];
 
-function allowedOrigins(env) {
+export function allowedOrigins(env) {
   const extra = String((env && env.ALLOWED_ORIGINS) || '').split(',').map((s) => s.trim()).filter(Boolean);
   return [...DEFAULT_ORIGINS, ...extra];
 }
 
-const restrictedCors = cors({
+export const restrictedCors = cors({
   origin: (origin, c) => (allowedOrigins(c.env).includes(origin) ? origin : null),
   allowHeaders: ['Authorization', 'Content-Type'],
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   maxAge: 86400
 });
 
+// A client may pass its own request id, but only a plain token: anything else could forge log lines.
+const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
+
 // Gives every request an id (returned in the X-Request-Id header and the logs) and writes one
 // structured JSON log line per API call, so a problem report can be traced to the exact request.
-async function requestContext(c, next) {
-  const id = c.req.header('x-request-id') || crypto.randomUUID();
+export async function requestContext(c, next) {
+  const supplied = c.req.header('x-request-id');
+  const id = supplied && REQUEST_ID_RE.test(supplied) ? supplied : crypto.randomUUID();
   c.set('requestId', id);
   const started = Date.now();
   await next();
@@ -44,15 +48,14 @@ async function requestContext(c, next) {
 }
 
 // API responses are JSON for one signed-in user: never cache them, never sniff, never frame them.
-const securityHeaders = secureHeaders({
+export const securityHeaders = secureHeaders({
   xFrameOptions: 'DENY',
   referrerPolicy: 'no-referrer',
-  strictTransportSecurity: 'max-age=31536000; includeSubDomains'
+  strictTransportSecurity: 'max-age=31536000; includeSubDomains',
+  contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] }
 });
 
-async function noStore(c, next) {
+export async function noStore(c, next) {
   await next();
   c.header('Cache-Control', 'no-store');
 }
-
-module.exports = { restrictedCors, requestContext, securityHeaders, noStore, allowedOrigins };

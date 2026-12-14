@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { api, setToken, getToken } from './api/client';
+import { api, setToken, getToken, revokeSession } from './api/client';
 
 interface User {
   id: number;
@@ -61,9 +61,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [setUser]);
 
+  // Signing out ends the session on the server too (every browser this user is signed in on).
   const logout = useCallback(() => {
+    const token = getToken();
     setToken(null);
     setUser(null);
+    if (token) revokeSession(token);
   }, [setUser]);
 
   const can = useCallback((permission: string) => {

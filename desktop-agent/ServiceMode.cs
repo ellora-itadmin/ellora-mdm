@@ -16,39 +16,20 @@ internal static class ServiceMode
     public const string ServiceWatchdogTask = "ElloraMDMServiceWatchdog";
 
     /// <summary>Creates the service folder readable only by SYSTEM and Administrators (it holds the device token).</summary>
-    public static void SecureDataDir()
-    {
-        var di = Directory.CreateDirectory(AgentConfig.DataDir);
-        var sec = new DirectorySecurity();
-        sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-        sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-        sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-        di.SetAccessControl(sec);
-    }
+    public static void SecureDataDir() => FolderSecurity.LockDown(AgentConfig.DataDir, usersCanRead: false);
 
     public static string ServiceExe => Path.Combine(AgentConfig.DataDir, "ElloraMdmAgent.exe");
 
-    /// <summary>Registers the two SYSTEM tasks (at boot + 5-minute watchdog) with battery/time-limit defaults removed.</summary>
+    /// <summary>
+    /// Registers the SYSTEM tasks: one at boot, one 5-minute watchdog. Defined in XML (no PowerShell),
+    /// with "stop on battery" and the 72-hour limit switched off.
+    /// </summary>
     public static (bool ok, string output) RegisterTasks()
     {
-        var tr = $"\\\"{ServiceExe}\\\" --run";
-        var (ok1, out1) = Installer.Schtasks($"/Create /TN \"{ServiceTask}\" /TR \"{tr}\" /SC ONSTART /RU SYSTEM /RL HIGHEST /F");
-        if (!ok1) return (false, out1);
-        Installer.Schtasks($"/Create /TN \"{ServiceWatchdogTask}\" /TR \"{tr}\" /SC MINUTE /MO 5 /RU SYSTEM /RL HIGHEST /F");
-
-        var fix =
-            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries " +
-            "-StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew; " +
-            $"foreach ($n in '{ServiceTask}','{ServiceWatchdogTask}') {{ Set-ScheduledTask -TaskName $n -Settings $s | Out-Null }}";
-        var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{fix}\"")
-        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        using var proc = Process.Start(psi)!;
-        var err = proc.StandardError.ReadToEnd();
-        proc.WaitForExit(30_000);
-        if (proc.ExitCode != 0) AgentCore.Log($"Could not relax service task settings: {err.Trim()}");
+        var (ok, output) = TaskXml.Register(ServiceTask, ServiceExe, "--run", TaskXml.Who.System, TaskXml.When.AtBoot, repeatEvery5Min: false, highest: true);
+        if (!ok) { AgentCore.Log($"Service task registration failed: {output.Trim()}"); return (false, output); }
+        var (wok, wout) = TaskXml.Register(ServiceWatchdogTask, ServiceExe, "--run", TaskXml.Who.System, TaskXml.When.AtBoot, repeatEvery5Min: true, highest: true);
+        if (!wok) AgentCore.Log($"Service watchdog task registration failed (the boot task still works): {wout.Trim()}");
         return (true, "");
     }
 

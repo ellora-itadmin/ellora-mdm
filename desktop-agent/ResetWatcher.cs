@@ -8,33 +8,29 @@ using Microsoft.Win32;
 namespace ElloraMdmAgent;
 
 /// <summary>
-/// Best-effort local defense against a device user running Windows's own
-/// "Reset this PC" without going through the dashboard's password-gated Wipe
-/// command. Two layers, both with hard technical limits that are documented
-/// inline — this can deter and alert, but cannot guarantee prevention against
-/// a local Administrator account (only removing admin rights, or genuine
-/// Windows MDM/Intune enrollment, can truly guarantee that):
+/// Best-effort local defence against a device user running Windows's own "Reset this PC" without going
+/// through the dashboard's Wipe command:
 ///
-///   1. Hides the "Recovery" page in Settings via registry policy (soft
-///      deterrent — a local admin can revert this).
-///   2. Watches for the OS reset process starting via a WMI event
-///      subscription and, the instant it's seen, tries to kill it (works
-///      only if the agent process has sufficient rights) and immediately
-///      alerts the dashboard regardless of whether the kill succeeded.
+///   1. Hides the "Recovery" page in Settings via registry policy (soft deterrent: a local admin can
+///      revert this).
+///   2. Watches for the OS reset process starting (WMI event subscription), tries to stop it and alerts
+///      the dashboard.
+///
+/// A wipe authorised from the dashboard opens a short window (<see cref="AuthoriseReset"/>) during which
+/// reset processes are left alone (security audit #8: the agent used to kill its own wipe).
 /// </summary>
 public static class ResetWatcher
 {
     private static readonly string[] ResetProcessNames = { "systemreset.exe", "resetengine.exe", "SystemResetPlatform.exe" };
     private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
     private static ManagementEventWatcher? _watcher;
+    private static DateTime _authorisedUntilUtc = DateTime.MinValue;
 
-    /// <summary>
-    /// Hides Settings > System > Recovery via the documented SettingsPageVisibility
-    /// group policy registry value. Requires the user to sign out/in (or Explorer
-    /// restart) to take effect. Silently no-ops if the registry write fails
-    /// (e.g. agent not running with sufficient rights) — this is defense in
-    /// depth, not the primary safeguard.
-    /// </summary>
+    /// <summary>Lets a reset run for the given time (dashboard-authorised wipe). Zero closes the window.</summary>
+    public static void AuthoriseReset(TimeSpan window) => _authorisedUntilUtc = DateTime.UtcNow + window;
+
+    private static bool ResetAuthorised => DateTime.UtcNow < _authorisedUntilUtc;
+
     public static void ApplySettingsHardening()
     {
         try
@@ -49,10 +45,6 @@ public static class ResetWatcher
         }
     }
 
-    /// <summary>
-    /// Starts a background WMI subscription that fires the instant a reset
-    /// process is created. Safe to call once per agent process lifetime.
-    /// </summary>
     public static void Start(AgentConfig config)
     {
         try
@@ -80,25 +72,28 @@ public static class ResetWatcher
             var name = proc["Name"]?.ToString() ?? "unknown";
             var pid = Convert.ToInt32(proc["ProcessId"]);
 
+            if (ResetAuthorised)
+            {
+                AgentCore.Log($"Reset process '{name}' (pid={pid}) started during a dashboard-authorised wipe; leaving it running.");
+                return;
+            }
+
             AgentCore.Log($"DETECTED local reset attempt: process '{name}' (pid={pid}) started. Attempting to block and alerting admin.");
 
             string blockNote;
             try
             {
                 Process.GetProcessById(pid).Kill();
-                blockNote = "Agent attempted to terminate the reset process.";
+                blockNote = "The agent stopped the reset process.";
                 AgentCore.Log("Reset process terminated by agent.");
             }
             catch (Exception killEx)
             {
-                blockNote = $"Agent could NOT terminate the reset process (insufficient rights or already progressed): {killEx.Message}";
+                blockNote = $"The agent could NOT stop the reset process: {killEx.Message}";
                 AgentCore.Log(blockNote);
             }
 
-            // Fire-and-forget the alert — don't let this crash the watcher thread.
-            _ = RaiseAlertAsync(config,
-                "local_reset_attempt",
-                "critical",
+            _ = RaiseAlertAsync(config, "local_reset_attempt", "critical",
                 $"A factory reset was started locally on this device (process: {name}) without going through the Ellora MDM dashboard. {blockNote}");
         }
         catch (Exception ex)
@@ -112,8 +107,8 @@ public static class ResetWatcher
         try
         {
             var payload = JsonSerializer.Serialize(new { type, severity, message });
-            var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/alert") { Content = content };
+            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/alert")
+            { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
             await Http.SendAsync(req);
         }

@@ -20,6 +20,10 @@ public class AgentConfig
     [JsonPropertyName("last_events_sync_utc")]
     public string? LastEventsSyncUtc { get; set; }
 
+    // When the server first started rejecting this device's token (cleared on the next good check-in).
+    [JsonPropertyName("first_unauthorized_utc")]
+    public string? FirstUnauthorizedUtc { get; set; }
+
     // Where the agent keeps its config, log and executable.
     //
     // Service mode (the real design): C:\ProgramData\ElloraMDM\agent, readable only
@@ -80,6 +84,10 @@ public class AgentConfig
     {
         Directory.CreateDirectory(InstallDir);
         var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(ConfigPath, json);
+        // Write-then-rename, so a crash or power cut can never leave a half-written config (and with
+        // it a lost device token).
+        var tmp = ConfigPath + ".tmp";
+        File.WriteAllText(tmp, json);
+        File.Move(tmp, ConfigPath, overwrite: true);
     }
 }

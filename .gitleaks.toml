@@ -1,0 +1,15 @@
+title = "Ellora MDM secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures and lockfiles: no real credentials"
+paths = [
+  '''worker/test/''',
+  '''worker/vitest\.config\.mjs''',
+  '''desktop-agent\.Tests/fixtures/''',
+  '''package-lock\.json''',
+  '''node_modules/''',
+  '''dist/''',
+]

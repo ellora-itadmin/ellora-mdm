@@ -9,46 +9,71 @@ using System.Text.Json.Serialization;
 namespace ElloraMdmAgent;
 
 /// <summary>
-/// Core agent logic shared by the GUI enrollment flow and the headless
-/// background check-in loop. Mirrors the behavior of the Node.js agent
-/// (agent/agent.js) so both stay compatible with the same API.
+/// Core agent logic shared by the GUI enrollment flow and the headless background check-in loop.
 /// </summary>
 public static class AgentCore
 {
-    // Bumped by hand each time a new build is rolled out. Reported on every
-    // check-in so the dashboard can show per-device version and target a
-    // rollout's "update_agent" command only at devices actually behind.
-    public const string AgentVersion = "2026.10.26.6";
+    // Bumped for every build that is rolled out. Reported on every check-in; must match the version in
+    // the signed update manifest (scripts/package-agent.ps1 reads it from here).
+    public const string AgentVersion = "2026.12.14.1";
 
     public const string DefaultServerUrl = "https://ellora-mdm-api.it-admin-cf1.workers.dev";
-    // Where the agent downloads its own replacement from when it receives an
-    // "update_agent" command. The compiled exe (~70MB) exceeds Cloudflare
-    // Workers' 25MB static-asset limit, so it's hosted as numbered chunks
-    // (chunk-0.bin, chunk-1.bin, ...) plus a manifest.json describing how
-    // many there are and the expected SHA-256 of the reassembled file —
-    // all under this base folder URL.
-    public const string UpdateDownloadUrl = "https://ellora-mdm-web.it-admin-cf1.workers.dev/agent-update/";
-    // Lowered from 60s so dashboard-issued commands (Lock/Restart/Wipe) and
-    // fresh inventory land within ~15s typically, worst case one interval,
-    // instead of up to a minute. Still a single small POST — negligible load.
     public const int CheckinIntervalMs = 15_000;
 
     private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
 
-    private static string LogPathOrDefault() => AgentConfig.LogPath;
+    // ------------------------------------------------------------------------------------------
+    // Logging, with rotation (code review): agent.log is kept under 5 MB, plus 3 older files.
+    // ------------------------------------------------------------------------------------------
+    private const long MaxLogBytes = 5 * 1024 * 1024;
+    private const int KeepLogs = 3;
+    private static readonly object LogLock = new();
+    private static readonly DateTime StartedUtc = DateTime.UtcNow;
+    private static string? _lastError;
+    private static DateTime? _lastErrorUtc;
 
     public static void Log(string message)
     {
         try
         {
-            Directory.CreateDirectory(AgentConfig.InstallDir);
-            File.AppendAllText(AgentConfig.LogPath, $"[{DateTime.UtcNow:o}] {message}{Environment.NewLine}");
+            lock (LogLock)
+            {
+                Directory.CreateDirectory(AgentConfig.InstallDir);
+                var path = AgentConfig.LogPath;
+                var fi = new FileInfo(path);
+                if (fi.Exists && fi.Length > MaxLogBytes)
+                {
+                    for (int i = KeepLogs - 1; i >= 1; i--)
+                    {
+                        var older = $"{path}.{i}";
+                        if (File.Exists(older)) File.Move(older, $"{path}.{i + 1}", overwrite: true);
+                    }
+                    File.Move(path, $"{path}.1", overwrite: true);
+                    var extra = $"{path}.{KeepLogs + 1}";
+                    if (File.Exists(extra)) File.Delete(extra);
+                }
+                File.AppendAllText(path, $"[{DateTime.UtcNow:o}] {message}{Environment.NewLine}");
+            }
+            if (message.Contains("fail", StringComparison.OrdinalIgnoreCase) || message.Contains("error", StringComparison.OrdinalIgnoreCase))
+            {
+                _lastError = message.Length > 300 ? message[..300] : message;
+                _lastErrorUtc = DateTime.UtcNow;
+            }
         }
         catch { /* logging must never crash the agent */ }
     }
 
+    private static long LogBytes()
+    {
+        try { return new FileInfo(AgentConfig.LogPath).Length; } catch { return 0; }
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Enrollment
+    // ------------------------------------------------------------------------------------------
     public record EnrollResult(bool Ok, string? ApiToken, long DeviceId, string? DeviceUuid, string? Error);
 
+    /// <summary>Enrolls with a one-time device code or a company enrollment key ("EK-...").</summary>
     public static async Task<EnrollResult> EnrollAsync(string enrollmentCode, string serverUrl)
     {
         try
@@ -83,6 +108,9 @@ public static class AgentCore
         }
     }
 
+    // ------------------------------------------------------------------------------------------
+    // Inventory
+    // ------------------------------------------------------------------------------------------
     public class Inventory
     {
         [JsonPropertyName("hostname")] public string Hostname { get; set; } = Environment.MachineName;
@@ -94,55 +122,20 @@ public static class AgentCore
         [JsonPropertyName("cpu_model")] public string CpuModel { get; set; } = "";
         [JsonPropertyName("uptime_seconds")] public long UptimeSeconds { get; set; }
         [JsonPropertyName("serial_number")] public string? SerialNumber { get; set; }
-        [JsonPropertyName("latitude")] public double? Latitude { get; set; }
-        [JsonPropertyName("longitude")] public double? Longitude { get; set; }
-        [JsonPropertyName("location_label")] public string? LocationLabel { get; set; }
         [JsonPropertyName("agent_version")] public string AgentVersion { get; set; } = AgentCore.AgentVersion;
         [JsonPropertyName("logged_in_user")] public string? LoggedInUser { get; set; } = SessionLock.CurrentUserName();
         [JsonPropertyName("is_elevated")] public bool IsElevated { get; set; } = Installer.IsElevated;
         [JsonPropertyName("local_users")] public List<string>? LocalUsers { get; set; }
+        [JsonPropertyName("disk_free_gb")] public double? DiskFreeGb { get; set; }
+        [JsonPropertyName("disk_total_gb")] public double? DiskTotalGb { get; set; }
+        [JsonPropertyName("public_key")] public string? PublicKey { get; set; }
+        [JsonPropertyName("security")] public Posture.Report? Security { get; set; }
+        [JsonPropertyName("agent_health")] public object? AgentHealth { get; set; }
+        // Location is no longer looked up by the laptop (security audit #18): the server uses
+        // Cloudflare's own city-level location of the check-in request instead of a third-party service.
     }
 
-    // Approximate, IP-based location — NOT precise GPS. Windows laptops have no
-    // GPS radio; this is a best-effort city-level lookup via a free geo-IP API.
-    private static DateTime _lastLocationCheckUtc = DateTime.MinValue;
-    private static readonly TimeSpan LocationRefreshInterval = TimeSpan.FromMinutes(15);
-    private static (double lat, double lon, string label)? _cachedLocation;
-
-    private static async Task<(double lat, double lon, string label)?> GetApproxLocationAsync()
-    {
-        if (DateTime.UtcNow - _lastLocationCheckUtc < LocationRefreshInterval && _cachedLocation != null)
-            return _cachedLocation;
-
-        try
-        {
-            var res = await Http.GetAsync("https://ipwho.is/");
-            if (!res.IsSuccessStatusCode) return _cachedLocation;
-            var body = await res.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            if (root.TryGetProperty("success", out var s) && !s.GetBoolean()) return _cachedLocation;
-            if (!root.TryGetProperty("latitude", out var latEl) || !root.TryGetProperty("longitude", out var lonEl))
-                return _cachedLocation;
-
-            var lat = latEl.GetDouble();
-            var lon = lonEl.GetDouble();
-            var city = root.TryGetProperty("city", out var c) ? c.GetString() : null;
-            var region = root.TryGetProperty("region", out var r) ? r.GetString() : null;
-            var country = root.TryGetProperty("country", out var co) ? co.GetString() : null;
-            var label = string.Join(", ", new[] { city, region, country }.Where(s2 => !string.IsNullOrWhiteSpace(s2)));
-
-            _cachedLocation = (lat, lon, label);
-            _lastLocationCheckUtc = DateTime.UtcNow;
-        }
-        catch (Exception ex) { Log($"IP geolocation lookup failed: {ex.Message}"); }
-
-        return _cachedLocation;
-    }
-
-    // Enabled local accounts, for the dashboard's password-reset dropdown.
-    // The WMI account query is slowish, so it's cached rather than run on
-    // every 15s check-in.
+    // Enabled local accounts, for the dashboard's password-reset dropdown. Cached (slow WMI query).
     private static List<string>? _cachedLocalUsers;
     private static DateTime _localUsersAtUtc = DateTime.MinValue;
 
@@ -160,7 +153,6 @@ public static class AgentCore
                 var name = obj["Name"]?.ToString();
                 var disabled = obj["Disabled"] is bool b && b;
                 if (string.IsNullOrWhiteSpace(name) || disabled) continue;
-                // Built-in accounts nobody signs in with.
                 if (name is "DefaultAccount" or "Guest" or "WDAGUtilityAccount") continue;
                 users.Add(name);
             }
@@ -180,8 +172,26 @@ public static class AgentCore
             LocalUsers = GetLocalUsers(),
             OsVersion = $"{Environment.OSVersion.VersionString}",
             Arch = Environment.Is64BitOperatingSystem ? "x64" : "x86",
-            UptimeSeconds = (long)(Environment.TickCount64 / 1000)
+            UptimeSeconds = (long)(Environment.TickCount64 / 1000),
+            PublicKey = DeviceKey.PublicKey(),
+            Security = Posture.Current(),
+            AgentHealth = new
+            {
+                last_error = _lastError,
+                last_error_at = _lastErrorUtc?.ToString("o"),
+                log_bytes = LogBytes(),
+                service_mode = AgentConfig.IsSystemAccount,
+                started_at = StartedUtc.ToString("o")
+            }
         };
+
+        try
+        {
+            var drive = new DriveInfo(Environment.GetEnvironmentVariable("SystemDrive") ?? "C:");
+            inv.DiskFreeGb = Math.Round(drive.AvailableFreeSpace / 1073741824.0, 1);
+            inv.DiskTotalGb = Math.Round(drive.TotalSize / 1073741824.0, 1);
+        }
+        catch (Exception ex) { Log($"Disk space query failed: {ex.Message}"); }
 
         try
         {
@@ -211,7 +221,7 @@ public static class AgentCore
             foreach (var obj in searcher.Get())
             {
                 var sn = obj["SerialNumber"]?.ToString()?.Trim();
-                // Many VMs/laptops report a placeholder like "System Serial Number" or "To be filled by O.E.M." — treat those as unknown.
+                // Placeholders like "System Serial Number" or "To be filled by O.E.M." mean unknown.
                 if (!string.IsNullOrWhiteSpace(sn) && !sn.Contains("O.E.M", StringComparison.OrdinalIgnoreCase)
                     && !sn.Equals("System Serial Number", StringComparison.OrdinalIgnoreCase))
                 {
@@ -225,29 +235,33 @@ public static class AgentCore
         return inv;
     }
 
+    // ------------------------------------------------------------------------------------------
+    // Check-in
+    // ------------------------------------------------------------------------------------------
     public record CheckinCommand(long Id, string Type, JsonElement? Payload);
-    public record CheckinResult(bool Ok, List<CheckinCommand> Commands, string? Error, int StatusCode = 0);
+    public record CheckinResult(bool Ok, List<CheckinCommand> Commands, string? Error, int StatusCode = 0, string? ErrorCode = null, string? RotateToken = null);
+
+    private static HttpRequestMessage AgentRequest(AgentConfig config, HttpMethod method, string path, object? body = null)
+    {
+        var req = new HttpRequestMessage(method, $"{config.ServerUrl.TrimEnd('/')}{path}");
+        if (body != null) req.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
+        return req;
+    }
 
     public static async Task<CheckinResult> CheckinAsync(AgentConfig config)
     {
         try
         {
             var inv = CollectInventory();
-            var loc = await GetApproxLocationAsync();
-            if (loc != null)
-            {
-                inv.Latitude = loc.Value.lat;
-                inv.Longitude = loc.Value.lon;
-                inv.LocationLabel = loc.Value.label;
-            }
-            var payload = JsonSerializer.Serialize(new { inventory = inv });
-            var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/checkin") { Content = content };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
-
-            var res = await Http.SendAsync(req);
+            var res = await Http.SendAsync(AgentRequest(config, HttpMethod.Post, "/api/agent/checkin", new { inventory = inv }));
             var body = await res.Content.ReadAsStringAsync();
-            if (!res.IsSuccessStatusCode) return new CheckinResult(false, new(), body, (int)res.StatusCode);
+            if (!res.IsSuccessStatusCode)
+            {
+                string? code = null;
+                try { using var e = JsonDocument.Parse(body); if (e.RootElement.TryGetProperty("code", out var c)) code = c.GetString(); } catch { }
+                return new CheckinResult(false, new(), body.Length > 300 ? body[..300] : body, (int)res.StatusCode, code);
+            }
 
             using var doc = JsonDocument.Parse(body);
             var commands = new List<CheckinCommand>();
@@ -258,15 +272,12 @@ public static class AgentCore
                     commands.Add(new CheckinCommand(
                         c.GetProperty("id").GetInt64(),
                         c.GetProperty("type").GetString() ?? "",
-                        // .Clone() is required: without it this JsonElement stays tied to
-                        // the enclosing `using var doc` below, which gets disposed when
-                        // CheckinAsync returns — any later read (e.g. HandleUpdateAgentAsync
-                        // reading download_url) would throw ObjectDisposedException.
-                        c.TryGetProperty("payload", out var p) ? p.Clone() : null
-                    ));
+                        // .Clone(): the element must outlive `doc`.
+                        c.TryGetProperty("payload", out var p) ? p.Clone() : null));
                 }
             }
-            return new CheckinResult(true, commands, null, (int)res.StatusCode);
+            string? rotate = doc.RootElement.TryGetProperty("rotate_token", out var rt) && rt.ValueKind == JsonValueKind.String ? rt.GetString() : null;
+            return new CheckinResult(true, commands, null, (int)res.StatusCode, null, rotate);
         }
         catch (Exception ex)
         {
@@ -274,15 +285,11 @@ public static class AgentCore
         }
     }
 
+    // ------------------------------------------------------------------------------------------
+    // Event log shipping (Critical + Error only), every 5 minutes, at most 30 entries per log.
+    // ------------------------------------------------------------------------------------------
     private record ShippableEvent(string log_name, string level, string? source, int? event_id, string message, string logged_at);
 
-    /// <summary>
-    /// Reads new System/Application (and, if permitted, Security) event log
-    /// entries since the last sync and ships them to the dashboard's audit
-    /// trail. Only Critical and Error entries are shipped, to keep this
-    /// meaningful rather than noisy. Security log access commonly requires
-    /// elevated rights; failures there are logged and skipped, not fatal.
-    /// </summary>
     private static DateTime _lastEventsShipCheckUtc = DateTime.MinValue;
     private static readonly TimeSpan EventsShipInterval = TimeSpan.FromMinutes(5);
 
@@ -306,7 +313,7 @@ public static class AgentCore
                 using var reader = new EventLogReader(query);
 
                 int count = 0;
-                for (var rec = reader.ReadEvent(); rec != null && count < 50; rec = reader.ReadEvent())
+                for (var rec = reader.ReadEvent(); rec != null && count < 30; rec = reader.ReadEvent())
                 {
                     using (rec)
                     {
@@ -317,8 +324,7 @@ public static class AgentCore
 
                         events.Add(new ShippableEvent(
                             logName, level, rec.ProviderName, rec.Id,
-                            message, (rec.TimeCreated ?? DateTime.UtcNow).ToUniversalTime().ToString("o")
-                        ));
+                            message, (rec.TimeCreated ?? DateTime.UtcNow).ToUniversalTime().ToString("o")));
                     }
                     count++;
                 }
@@ -338,18 +344,16 @@ public static class AgentCore
 
         try
         {
-            var payload = JsonSerializer.Serialize(new { events });
-            var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/events") { Content = content };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
-            var res = await Http.SendAsync(req);
-            if (res.IsSuccessStatusCode)
+            var res = await Http.SendAsync(AgentRequest(config, HttpMethod.Post, "/api/agent/events", new { events }));
+            var body = await res.Content.ReadAsStringAsync();
+            // A throttled upload is not a success: keep the sync point so nothing is lost.
+            if (res.IsSuccessStatusCode && !body.Contains("\"throttled\":true"))
             {
                 Log($"Shipped {events.Count} event log entries.");
                 config.LastEventsSyncUtc = DateTime.UtcNow.ToString("o");
                 config.Save();
             }
-            else
+            else if (!res.IsSuccessStatusCode)
             {
                 Log($"Event log shipping failed: {res.StatusCode}");
             }
@@ -357,18 +361,11 @@ public static class AgentCore
         catch (Exception ex) { Log($"Event log shipping failed: {ex.Message}"); }
     }
 
+    // ------------------------------------------------------------------------------------------
+    // Installed software (registry Uninstall keys, machine and every loaded user profile).
+    // ------------------------------------------------------------------------------------------
     private record InstalledApp(string name, string? version);
 
-    /// <summary>
-    /// Enumerates installed programs the standard Windows way: the registry
-    /// Uninstall keys (64-bit, 32-bit/WOW6432Node, current user, and every
-    /// OTHER loaded user profile under HKEY_USERS) that every installer (MSI
-    /// or EXE) is expected to populate — the same source Control Panel's
-    /// "Programs and Features" reads from. Scanning HKEY_USERS too matters on
-    /// shared machines, where software installed under a different Windows
-    /// account wouldn't otherwise show up from the currently logged-in user's
-    /// HKCU alone.
-    /// </summary>
     private static List<InstalledApp> CollectInstalledSoftware()
     {
         var apps = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
@@ -383,7 +380,6 @@ public static class AgentCore
         {
             foreach (var sid in Microsoft.Win32.Registry.Users.GetSubKeyNames())
             {
-                // Skip .DEFAULT and the "_Classes" shadow keys — only real loaded user SIDs matter here.
                 if (!sid.StartsWith("S-1-5-21", StringComparison.OrdinalIgnoreCase)) continue;
                 roots.Add((Microsoft.Win32.Registry.Users, $@"{sid}\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"));
             }
@@ -406,10 +402,7 @@ public static class AgentCore
 
                         var name = sub.GetValue("DisplayName") as string;
                         if (string.IsNullOrWhiteSpace(name)) continue;
-
-                        // Skip OS components/updates, which aren't meaningful "installed software" for IT inventory.
-                        var systemComponent = sub.GetValue("SystemComponent");
-                        if (systemComponent is int sc && sc == 1) continue;
+                        if (sub.GetValue("SystemComponent") is int sc && sc == 1) continue;
                         if (sub.GetValue("ParentKeyName") != null) continue; // update sub-entries
 
                         var version = sub.GetValue("DisplayVersion") as string;
@@ -425,7 +418,7 @@ public static class AgentCore
     }
 
     private static DateTime _lastSoftwareShipCheckUtc = DateTime.MinValue;
-    private static readonly TimeSpan SoftwareShipInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan SoftwareShipInterval = TimeSpan.FromMinutes(30);
 
     public static async Task ShipInstalledSoftwareAsync(AgentConfig config)
     {
@@ -435,11 +428,7 @@ public static class AgentCore
         try
         {
             var software = CollectInstalledSoftware();
-            var payload = JsonSerializer.Serialize(new { software });
-            var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/software") { Content = content };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
-            var res = await Http.SendAsync(req);
+            var res = await Http.SendAsync(AgentRequest(config, HttpMethod.Post, "/api/agent/software", new { software }));
             if (res.IsSuccessStatusCode) Log($"Shipped {software.Count} installed software entries.");
             else Log($"Software inventory shipping failed: {res.StatusCode}");
         }
@@ -449,22 +438,14 @@ public static class AgentCore
     public enum TokenValidity { Valid, Invalid, UnknownNetworkError }
 
     /// <summary>
-    /// Confirms a locally-cached enrollment (agent-config.json) is still
-    /// recognized by the server — it may have been deleted from the
-    /// dashboard since this file was written, with no background agent
-    /// process running at the time to catch the resulting 401 and clean up.
-    /// Used by the GUI setup wizard before trusting "already enrolled" state.
-    /// Deliberately distinguishes a definite 401 (stale/deleted — safe to
-    /// reset) from a network failure (ambiguous — must NOT wipe local state
-    /// just because the network blipped).
+    /// Used by the setup wizard: is the locally cached enrollment still known to the server?
+    /// A definite 401 means stale; a network failure is ambiguous and never treated as "deleted".
     /// </summary>
     public static async Task<TokenValidity> ValidateTokenAsync(AgentConfig config)
     {
         try
         {
-            var req = new HttpRequestMessage(HttpMethod.Get, $"{config.ServerUrl.TrimEnd('/')}/api/agent/validate");
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
-            var res = await Http.SendAsync(req);
+            var res = await Http.SendAsync(AgentRequest(config, HttpMethod.Get, "/api/agent/validate"));
             if (res.StatusCode == System.Net.HttpStatusCode.Unauthorized || res.StatusCode == System.Net.HttpStatusCode.NotFound)
                 return TokenValidity.Invalid;
             return res.IsSuccessStatusCode ? TokenValidity.Valid : TokenValidity.UnknownNetworkError;
@@ -476,217 +457,112 @@ public static class AgentCore
         }
     }
 
-    public static async Task<bool> VerifyAdminPasswordAsync(AgentConfig config, string password)
-    {
-        try
-        {
-            var payload = JsonSerializer.Serialize(new { password });
-            var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/verify-admin-password") { Content = content };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
-            var res = await Http.SendAsync(req);
-            if (!res.IsSuccessStatusCode) return false;
-            var body = await res.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(body);
-            return doc.RootElement.TryGetProperty("valid", out var v) && v.GetBoolean();
-        }
-        catch (Exception ex)
-        {
-            Log($"Admin password verification failed: {ex.Message}");
-            return false;
-        }
-    }
-
     public static async Task ReportCommandResultAsync(AgentConfig config, long commandId, string status, object result)
     {
         try
         {
-            var payload = JsonSerializer.Serialize(new { command_id = commandId, status, result });
-            var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/command-result") { Content = content };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
-            await Http.SendAsync(req);
+            await Http.SendAsync(AgentRequest(config, HttpMethod.Post, "/api/agent/command-result",
+                new { command_id = commandId, status, result }));
         }
         catch (Exception ex) { Log($"Failed to report command result: {ex.Message}"); }
     }
 
-    /// <summary>
-    /// Executes (or dry-runs, if explicitly requested) a command from the
-    /// server. Lock/Restart run for real by default — this is a production
-    /// IT tool, so a Lock click is expected to actually lock the machine.
-    /// Wipe is NEVER auto-executed regardless of allowActions — it always
-    /// just flags the device for manual IT follow-up, since a genuine
-    /// remote wipe needs OS-level integration (BitLocker/FileVault key
-    /// rotation, factory reset triggers) this lightweight agent doesn't have.
-    /// </summary>
+    // ------------------------------------------------------------------------------------------
+    // Commands. Only this fixed list exists; anything else is refused.
+    // ------------------------------------------------------------------------------------------
     public static async Task HandleCommandAsync(AgentConfig config, CheckinCommand cmd, bool allowActions)
     {
         Log($"Received command '{cmd.Type}' (id={cmd.Id})");
-
-        if (cmd.Type == "wipe")
+        try
         {
-            await HandleWipeAsync(config, cmd);
-            return;
-        }
-
-        if (cmd.Type == "update_agent")
-        {
-            await HandleUpdateAgentAsync(config, cmd);
-            return;
-        }
-
-        if (cmd.Type == "reset_password")
-        {
-            await HandleResetPasswordAsync(config, cmd);
-            return;
-        }
-
-        if (cmd.Type == "get_log")
-        {
-            try
+            switch (cmd.Type)
             {
-                var lines = File.Exists(LogPathOrDefault()) ? File.ReadAllLines(LogPathOrDefault()).TakeLast(200) : new[] { "(no log file yet)" };
-                var text = string.Join("\n", lines);
-                if (text.Length > 24000) text = text[^24000..];
-                await ReportCommandResultAsync(config, cmd.Id, "success", new { note = $"Agent log, last {lines.Count()} lines (v{AgentVersion}, elevated={Installer.IsElevated}, system={AgentConfig.IsSystemAccount})", log = text });
+                case "wipe": await Wipe.HandleAsync(config, cmd, allowActions); return;
+                case "update_agent": await Updater.HandleAsync(config, cmd); return;
+                case "reset_password": await HandleResetPasswordAsync(config, cmd); return;
+                case "get_log": await HandleGetLogAsync(config, cmd); return;
+                case "lock": await HandleLockAsync(config, cmd, allowActions); return;
+                case "restart": await HandleRestartAsync(config, cmd, allowActions); return;
+                case "lost_mode_on": await LostMode.EnableAsync(config, cmd, allowActions); return;
+                case "lost_mode_off": await LostMode.DisableAsync(config, cmd); return;
+                default:
+                    await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = $"Unsupported command '{cmd.Type}'." });
+                    return;
             }
-            catch (Exception ex) { await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message }); }
-            return;
         }
-        if (cmd.Type == "lock")
+        catch (Exception ex)
         {
-            try
-            {
-                var summary = SessionLock.LockActiveSessions(dryRun: !allowActions);
-                Log($"Lock: {summary}");
-                await ReportCommandResultAsync(config, cmd.Id, "success", new { note = summary });
-            }
-            catch (Exception ex)
-            {
-                Log($"Lock failed: {ex.Message}");
-                await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message });
-            }
-            return;
+            Log($"Command '{cmd.Type}' failed: {ex.Message}");
+            await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message });
         }
+    }
 
-        if (cmd.Type is "run_script" or "install_software")
+    private static async Task HandleGetLogAsync(AgentConfig config, CheckinCommand cmd)
+    {
+        var path = AgentConfig.LogPath;
+        var lines = File.Exists(path) ? File.ReadAllLines(path).TakeLast(200).ToArray() : new[] { "(no log file yet)" };
+        var text = string.Join("\n", lines);
+        if (text.Length > 24000) text = text[^24000..];
+        await ReportCommandResultAsync(config, cmd.Id, "success", new
         {
-            await ReportCommandResultAsync(config, cmd.Id, "success",
-                new { note = $"{cmd.Type} acknowledged; not executed (unsupported by desktop agent v1)." });
-            return;
-        }
+            note = $"Agent log, last {lines.Length} lines (v{AgentVersion}, elevated={Installer.IsElevated}, system={AgentConfig.IsSystemAccount})",
+            log = text
+        });
+    }
 
-        string? exe = null;
-        string? args = null;
-        if (cmd.Type == "get_log")
-        {
-            try
-            {
-                var lines = File.Exists(LogPathOrDefault()) ? File.ReadAllLines(LogPathOrDefault()).TakeLast(200) : new[] { "(no log file yet)" };
-                var text = string.Join("\n", lines);
-                if (text.Length > 24000) text = text[^24000..];
-                await ReportCommandResultAsync(config, cmd.Id, "success", new { note = $"Agent log, last {lines.Count()} lines (v{AgentVersion}, elevated={Installer.IsElevated}, system={AgentConfig.IsSystemAccount})", log = text });
-            }
-            catch (Exception ex) { await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message }); }
-            return;
-        }
-        if (cmd.Type == "lock") { exe = "rundll32.exe"; args = "user32.dll,LockWorkStation"; }
-        else if (cmd.Type == "restart") { exe = "shutdown.exe"; args = "/r /t 5"; }
+    private static async Task HandleLockAsync(AgentConfig config, CheckinCommand cmd, bool allowActions)
+    {
+        var summary = SessionLock.LockActiveSessions(dryRun: !allowActions);
+        Log($"Lock: {summary}");
+        await ReportCommandResultAsync(config, cmd.Id, "success", new { note = summary });
+    }
 
-        if (exe == null)
-        {
-            await ReportCommandResultAsync(config, cmd.Id, "failed", new { note = "Unsupported command type" });
-            return;
-        }
+    /// <summary>Restart with a 5-minute warning on screen, so nobody loses unsaved work without notice.</summary>
+    private static async Task HandleRestartAsync(AgentConfig config, CheckinCommand cmd, bool allowActions)
+    {
+        int delay = 300;
+        if (cmd.Payload is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty("delay_seconds", out var d) && d.TryGetInt32(out var s))
+            delay = Math.Clamp(s, 30, 3600);
+        var message = $"Your IT team has scheduled a restart of this computer in {delay / 60} minutes. Please save your work.";
 
         if (!allowActions)
         {
-            Log($"[DRY-RUN] Would execute: {exe} {args}");
-            await ReportCommandResultAsync(config, cmd.Id, "success",
-                new { note = $"Dry-run only. Would have executed: {exe} {args}" });
+            await ReportCommandResultAsync(config, cmd.Id, "success", new { note = $"Dry-run only. Would restart in {delay} seconds." });
             return;
         }
 
-        try
-        {
-            Log($"[EXEC] Running: {exe} {args}");
-            var psi = new System.Diagnostics.ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true };
-            using var proc = System.Diagnostics.Process.Start(psi);
-            proc?.WaitForExit(10_000);
-            await ReportCommandResultAsync(config, cmd.Id, "success", new { note = $"Executed: {exe} {args}" });
-        }
-        catch (Exception ex)
-        {
-            Log($"[EXEC] Failed: {ex.Message}");
-            await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message });
-        }
+        var psi = new System.Diagnostics.ProcessStartInfo("shutdown.exe") { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in new[] { "/r", "/t", delay.ToString(), "/c", message, "/d", "p:4:1" }) psi.ArgumentList.Add(a);
+        using var proc = System.Diagnostics.Process.Start(psi)!;
+        proc.WaitForExit(10_000);
+        if (proc.ExitCode != 0) throw new Exception($"Windows refused the restart (shutdown.exe exit code {proc.ExitCode}).");
+        Log($"Restart scheduled in {delay} seconds.");
+        await ReportCommandResultAsync(config, cmd.Id, "success", new { note = $"Users were warned; the computer restarts in {delay / 60} minutes." });
     }
 
     /// <summary>
-    /// Requires the Ellora MDM admin password (entered locally on this
-    /// device, verified server-side without ever exposing the hash) before
-    /// starting Windows's own factory-reset flow. Windows still shows its
-    /// own confirmation screens after this — no third-party tool can fully
-    /// silent-wipe a PC, and that's intentional on Microsoft's part.
-    /// </summary>
-    private static async Task HandleWipeAsync(AgentConfig config, CheckinCommand cmd)
-    {
-        Log("Wipe command received. Prompting for admin password on this device...");
-        var password = await PromptBroker.AskPasswordAsync(
-            "An administrator has requested a factory reset of this device.",
-            TimeSpan.FromMinutes(2));
-
-        if (string.IsNullOrEmpty(password))
-        {
-            Log("Wipe cancelled or no response from device user.");
-            await ReportCommandResultAsync(config, cmd.Id, "failed",
-                new { note = "Wipe blocked: no admin password entered on device (cancelled or timed out)." });
-            return;
-        }
-
-        var valid = await VerifyAdminPasswordAsync(config, password);
-        if (!valid)
-        {
-            Log("Wipe blocked: incorrect admin password entered on device.");
-            await ReportCommandResultAsync(config, cmd.Id, "failed",
-                new { note = "Wipe blocked: incorrect admin password entered on device." });
-            return;
-        }
-
-        try
-        {
-            Log("Admin password verified. Starting Windows factory reset (systemreset.exe)...");
-            var psi = new System.Diagnostics.ProcessStartInfo("systemreset.exe", "-factoryreset")
-            {
-                UseShellExecute = true // lets Windows show its own elevation/confirmation UI
-            };
-            System.Diagnostics.Process.Start(psi);
-            await ReportCommandResultAsync(config, cmd.Id, "success",
-                new { note = "Admin password verified. Windows factory reset flow started on device — further on-screen confirmation in Windows itself is required to complete it." });
-        }
-        catch (Exception ex)
-        {
-            Log($"Failed to start factory reset: {ex.Message}");
-            await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// Sets a local Windows account's password via `net user`. Needs
-    /// administrator rights and a LOCAL account (not a Microsoft/domain
-    /// account) — both limits are reported back plainly rather than hidden.
-    /// The password is passed as a discrete argument (no shell parsing) and
-    /// is never written to the log or the command result.
+    /// Sets a local Windows account's password via `net user` (arguments passed discretely, never
+    /// through a shell). New agents receive the password encrypted to this laptop's own key (security
+    /// audit #11); the plain form is still accepted from older server data for one hour at most.
+    /// The password is never logged or reported.
     /// </summary>
     private static async Task HandleResetPasswordAsync(AgentConfig config, CheckinCommand cmd)
     {
         string? username = null, newPassword = null;
         bool mustChange = false;
-        if (cmd.Payload.HasValue)
+        if (cmd.Payload is { ValueKind: JsonValueKind.Object } p)
         {
-            var p = cmd.Payload.Value;
             if (p.TryGetProperty("username", out var u) && u.ValueKind == JsonValueKind.String) username = u.GetString();
-            if (p.TryGetProperty("new_password", out var pw) && pw.ValueKind == JsonValueKind.String) newPassword = pw.GetString();
+            if (p.TryGetProperty("encrypted_password", out var enc) && enc.ValueKind == JsonValueKind.String)
+            {
+                try { newPassword = DeviceKey.Decrypt(enc.GetString()!); }
+                catch (Exception ex)
+                {
+                    await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = $"Could not decrypt the new password on this device: {ex.Message}" });
+                    return;
+                }
+            }
+            else if (p.TryGetProperty("new_password", out var pw) && pw.ValueKind == JsonValueKind.String) newPassword = pw.GetString();
             if (p.TryGetProperty("must_change", out var mc) && mc.ValueKind == JsonValueKind.True) mustChange = true;
         }
 
@@ -698,32 +574,25 @@ public static class AgentCore
             return;
         }
 
-        try
+        var (code, err) = await RunNetUserAsync(new[] { "user", username!, newPassword! });
+        newPassword = null;
+        if (code != 0)
         {
-            var (code, err) = await RunNetUserAsync(new[] { "user", username!, newPassword! });
-            if (code != 0)
-            {
-                string reason = err.Contains("5") && err.Contains("denied", StringComparison.OrdinalIgnoreCase)
-                    ? "Access denied: the agent is not running with administrator rights, so Windows refused the change."
-                    : err.Contains("2221") || err.Contains("could not be found", StringComparison.OrdinalIgnoreCase)
-                        ? $"No local account named '{username}' on this device (Microsoft-account and domain logins can't be reset this way)."
-                        : $"Windows rejected the change: {err.Trim()}";
-                Log($"Password reset failed (exit {code}).");
-                await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = reason });
-                return;
-            }
-
-            if (mustChange)
-                await RunNetUserAsync(new[] { "user", username!, "/logonpasswordchg:yes" });
-
-            Log($"Password for '{username}' was reset.");
-            await ReportCommandResultAsync(config, cmd.Id, "success",
-                new { note = $"Password for local account '{username}' was reset." + (mustChange ? " User must set a new password at next sign-in." : "") });
+            string reason = err.Contains("5") && err.Contains("denied", StringComparison.OrdinalIgnoreCase)
+                ? "Access denied: the agent is not running with administrator rights, so Windows refused the change."
+                : err.Contains("2221") || err.Contains("could not be found", StringComparison.OrdinalIgnoreCase)
+                    ? $"No local account named '{username}' on this device (Microsoft-account and domain logins can't be reset this way)."
+                    : $"Windows rejected the change: {err.Trim()}";
+            Log($"Password reset failed (exit {code}).");
+            await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = reason });
+            return;
         }
-        catch (Exception ex)
-        {
-            await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message });
-        }
+
+        if (mustChange) await RunNetUserAsync(new[] { "user", username!, "/logonpasswordchg:yes" });
+
+        Log($"Password for '{username}' was reset.");
+        await ReportCommandResultAsync(config, cmd.Id, "success",
+            new { note = $"Password for local account '{username}' was reset." + (mustChange ? " User must set a new password at next sign-in." : "") });
     }
 
     private static async Task<(int code, string err)> RunNetUserAsync(string[] args)
@@ -741,133 +610,15 @@ public static class AgentCore
         return (proc.ExitCode, string.IsNullOrWhiteSpace(stderr) ? stdout : stderr);
     }
 
-    // Separate client with a much longer timeout than the default 15s used
-    // for small API calls — downloading the ~68MB self-contained exe can
-    // take a while on a slow connection.
-    private static readonly HttpClient UpdateHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-
-    /// <summary>
-    /// Downloads the new agent build and self-replaces. A running exe can't
-    /// overwrite its own file on Windows, so this spawns a detached cmd
-    /// helper that waits for this process to exit, copies the new exe over
-    /// the installed one, and relaunches it — then this process exits
-    /// immediately to let that happen. The new process picks back up with
-    /// the same config (same device, same enrollment) and reports its own
-    /// (new) AgentVersion on its next check-in.
-    /// </summary>
-    private static async Task HandleUpdateAgentAsync(AgentConfig config, CheckinCommand cmd)
-    {
-        try
-        {
-            string downloadUrl = UpdateDownloadUrl;
-            string? targetVersion = null;
-            if (cmd.Payload.HasValue)
-            {
-                var p = cmd.Payload.Value;
-                if (p.TryGetProperty("download_url", out var u) && u.ValueKind == JsonValueKind.String) downloadUrl = u.GetString()!;
-                if (p.TryGetProperty("target_version", out var v) && v.ValueKind == JsonValueKind.String) targetVersion = v.GetString();
-            }
-
-            if (targetVersion == AgentVersion)
-            {
-                Log($"Update command received but already on version {AgentVersion} — skipping.");
-                await ReportCommandResultAsync(config, cmd.Id, "success", new { note = $"Already on version {AgentVersion}." });
-                return;
-            }
-
-            // The compiled exe exceeds Cloudflare Workers' 25MB static-asset
-            // limit, so it's hosted as numbered chunks + a manifest describing
-            // how many there are and the expected SHA-256 of the whole file.
-            var baseUrl = downloadUrl.TrimEnd('/') + '/';
-            Log($"Update command received. Fetching manifest from {baseUrl}manifest.json...");
-            var manifestJson = await UpdateHttp.GetStringAsync($"{baseUrl}manifest.json");
-            using var manifestDoc = JsonDocument.Parse(manifestJson);
-            var chunkCount = manifestDoc.RootElement.GetProperty("chunk_count").GetInt32();
-            var expectedSize = manifestDoc.RootElement.GetProperty("total_size").GetInt64();
-            var expectedSha256 = manifestDoc.RootElement.TryGetProperty("sha256", out var shaEl) ? shaEl.GetString() : null;
-
-            var tempPath = Path.Combine(Path.GetTempPath(), $"ElloraMdmAgent_update_{Guid.NewGuid():N}.exe");
-            await using (var fileStream = File.Create(tempPath))
-            {
-                for (int i = 0; i < chunkCount; i++)
-                {
-                    Log($"Downloading update chunk {i + 1}/{chunkCount}...");
-                    var chunkBytes = await UpdateHttp.GetByteArrayAsync($"{baseUrl}chunk-{i}.bin");
-                    await fileStream.WriteAsync(chunkBytes);
-                }
-            }
-
-            var actualSize = new FileInfo(tempPath).Length;
-            if (actualSize != expectedSize)
-                throw new Exception($"Reassembled file size mismatch: expected {expectedSize} bytes, got {actualSize}.");
-
-            if (!string.IsNullOrEmpty(expectedSha256))
-            {
-                using var sha = System.Security.Cryptography.SHA256.Create();
-                await using var verifyStream = File.OpenRead(tempPath);
-                var actualHash = Convert.ToHexString(await sha.ComputeHashAsync(verifyStream));
-                if (!actualHash.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new Exception("Downloaded update failed checksum verification — aborting for safety.");
-            }
-
-            Log($"Downloaded and verified {actualSize} bytes at {tempPath}.");
-
-            await ReportCommandResultAsync(config, cmd.Id, "success",
-                new { note = $"Update downloaded (target version {targetVersion ?? "unknown"}). Restarting into new version now." });
-
-            var exePath = Environment.ProcessPath ?? AgentConfig.ExePath;
-            // Safety net: keep a backup of the working build, start the new one,
-            // and if it hasn't completed a check-in within 2 minutes (healthy.txt
-            // carrying the new version) put the old build back. A bad update then
-            // can't leave a laptop without its agent.
-            var healthy = Path.Combine(AgentConfig.InstallDir, "healthy.txt");
-            var verifyLine = string.IsNullOrEmpty(targetVersion)
-                ? $"if not exist \"{healthy}\" goto restore"
-                : $"findstr /c:\"{targetVersion}\" \"{healthy}\" >nul 2>&1\r\nif errorlevel 1 goto restore";
-            var batch =
-                "@echo off\r\n" +
-                "ping -n 4 127.0.0.1 >nul\r\n" +
-                $"copy /y \"{exePath}\" \"{exePath}.bak\" >nul\r\n" +
-                $"del /q \"{healthy}\" >nul 2>&1\r\n" +
-                $"copy /y \"{tempPath}\" \"{exePath}\" >nul\r\n" +
-                "if errorlevel 1 goto restore\r\n" +
-                $"start \"\" \"{exePath}\" --run\r\n" +
-                "ping -n 121 127.0.0.1 >nul\r\n" +
-                verifyLine + "\r\n" +
-                "goto done\r\n" +
-                ":restore\r\n" +
-                "taskkill /f /im ElloraMdmAgent.exe >nul 2>&1\r\n" +
-                "ping -n 3 127.0.0.1 >nul\r\n" +
-                $"copy /y \"{exePath}.bak\" \"{exePath}\" >nul\r\n" +
-                $"start \"\" \"{exePath}\" --run\r\n" +
-                ":done\r\n" +
-                $"del /q \"{tempPath}\" >nul 2>&1\r\n";
-            var batchPath = Path.Combine(Path.GetTempPath(), $"ellora_update_{Guid.NewGuid():N}.cmd");
-            await File.WriteAllTextAsync(batchPath, batch);
-            var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c \"{batchPath}\"")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
-            };
-            System.Diagnostics.Process.Start(psi);
-
-            Log("Update helper launched. Exiting current process now so the replacement can complete.");
-            Environment.Exit(0);
-        }
-        catch (Exception ex)
-        {
-            Log($"Agent self-update failed: {ex.Message}");
-            await ReportCommandResultAsync(config, cmd.Id, "failed", new { error = ex.Message });
-        }
-    }
-
+    // ------------------------------------------------------------------------------------------
+    // App usage upload
+    // ------------------------------------------------------------------------------------------
     private static DateTime _lastUsageShipUtc = DateTime.MinValue;
 
-    /// <summary>Uploads cumulative per-day app usage every ~2 minutes. Re-sending is harmless (the server keeps the max).</summary>
+    /// <summary>Uploads cumulative per-day app usage (the server stores at most every 30 minutes).</summary>
     public static async Task ShipUsageAsync(AgentConfig config)
     {
-        if (DateTime.UtcNow - _lastUsageShipUtc < TimeSpan.FromMinutes(2)) return;
+        if (DateTime.UtcNow - _lastUsageShipUtc < TimeSpan.FromMinutes(30)) return;
         _lastUsageShipUtc = DateTime.UtcNow;
         try
         {
@@ -880,11 +631,7 @@ public static class AgentCore
                 }).ToList();
             if (days.Count == 0) return;
 
-            var payload = JsonSerializer.Serialize(new { days });
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{config.ServerUrl.TrimEnd('/')}/api/agent/usage")
-            { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiToken);
-            var res = await Http.SendAsync(req);
+            var res = await Http.SendAsync(AgentRequest(config, HttpMethod.Post, "/api/agent/usage", new { days }));
             if (!res.IsSuccessStatusCode) Log($"Usage upload failed: {res.StatusCode}");
         }
         catch (Exception ex) { Log($"Usage upload failed: {ex.Message}"); }
@@ -894,9 +641,8 @@ public static class AgentCore
     private static bool _migrationTried;
 
     /// <summary>
-    /// Written after the first successful check-in of each start. An update's
-    /// helper script looks for it to confirm the new build really works, and
-    /// puts the previous build back if it never appears.
+    /// Written after the first successful check-in of each start. An update's helper script looks for it
+    /// to confirm the new build really works, and puts the previous build back if it never appears.
     /// </summary>
     private static void MarkHealthy()
     {
@@ -912,40 +658,29 @@ public static class AgentCore
     }
 
     /// <summary>
-    /// (Elevated agents only.) Makes a copy of this build in the shared folder —
-    /// standard users can't read the administrator's profile — and registers a
-    /// logon task that starts `--track` for every user. Version-named file, so a
-    /// running helper never blocks an update.
+    /// (Elevated agents only.) Places a verified copy of this build in the locked-down shared folder and
+    /// registers a logon task that starts `--track` for every user.
     /// </summary>
     private static void EnsureUsageHelper()
     {
         try
         {
             if (!Installer.IsElevated) return;
-            var self = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(self)) return;
-
             var shared = PromptBroker.SharedExe();
-
-            var script =
-                $"$a = New-ScheduledTaskAction -Execute '{shared}' -Argument '--track'; " +
-                "$t = New-ScheduledTaskTrigger -AtLogOn; " +
-                "$p = New-ScheduledTaskPrincipal -GroupId 'BUILTIN\\Users' -RunLevel Limited; " +
-                "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable; " +
-                "Register-ScheduledTask -TaskName 'ElloraMDMUsage' -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null";
-            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{script}\"")
-            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-            using var proc = System.Diagnostics.Process.Start(psi)!;
-            var err = proc.StandardError.ReadToEnd();
-            proc.WaitForExit(30_000);
-            Log(proc.ExitCode == 0 ? $"Usage helper task registered for all users ({AgentVersion})." : $"Usage helper task not registered: {err.Trim()}");
-
-            // Remove helper copies from older versions (skips any still running).
-            foreach (var f in Directory.GetFiles(UsageTracker.BinDir, "ElloraMdmAgent-*.exe"))
-                if (!string.Equals(f, shared, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(f); } catch { } }
+            var (ok, output) = TaskXml.Register("ElloraMDMUsage", shared, "--track", TaskXml.Who.AnyUser, TaskXml.When.AtLogon, repeatEvery5Min: false, highest: false);
+            Log(ok ? $"Usage helper task registered for all users ({AgentVersion})." : $"Usage helper task not registered: {output.Trim()}");
         }
         catch (Exception ex) { Log($"Usage helper setup failed (non-fatal): {ex.Message}"); }
     }
+
+    // ------------------------------------------------------------------------------------------
+    // Main loop
+    // ------------------------------------------------------------------------------------------
+
+    // Security audit #12: a 401 alone no longer uninstalls the agent. Only an explicit
+    // "device_retired" answer does; any other rejection must persist for 3 days first, so a server
+    // mistake can never remove the agent from the whole fleet at once.
+    private static readonly TimeSpan UnknownTokenGracePeriod = TimeSpan.FromDays(3);
 
     public static async Task RunLoopAsync(bool allowActions, CancellationToken ct)
     {
@@ -961,8 +696,6 @@ public static class AgentCore
         ResetWatcher.ApplySettingsHardening();
         ResetWatcher.Start(config);
 
-        // App-usage tracking for this agent's own Windows session, plus (when
-        // elevated) a per-logon helper so other users' sessions are covered too.
         UsageTracker.EnsureUsageDir();
         if (!AgentConfig.IsSystemAccount && UsageTracker.TryOwnSession()) _ = Task.Run(() => UsageTracker.RunAsync(ct));
         _ = Task.Run(EnsureUsageHelper);
@@ -982,34 +715,58 @@ public static class AgentCore
 
         while (!ct.IsCancellationRequested)
         {
-            // Every tick is isolated: an unexpected exception here (a bad WMI
-            // query, a transient parse error, anything) must never be allowed
-            // to kill the whole background process — that's exactly how this
-            // agent previously went silent for hours without anyone noticing.
-            // Log it and keep the loop alive instead.
+            // Every tick is isolated: an unexpected exception must never kill the loop.
             try
             {
                 var result = await CheckinAsync(config);
                 if (result.Ok)
                 {
-                    Log($"Check-in ok. {result.Commands.Count} pending command(s).");
+                    MarkHealthy();
+                    if (config.FirstUnauthorizedUtc != null) { config.FirstUnauthorizedUtc = null; config.Save(); }
+
+                    if (!string.IsNullOrEmpty(result.RotateToken))
+                    {
+                        // The server switches to the new token the first time we use it, so it is
+                        // only used once it is safely on disk; otherwise the old one stays valid.
+                        var previous = config.ApiToken;
+                        config.ApiToken = result.RotateToken;
+                        try { config.Save(); Log("Device token rotated."); }
+                        catch (Exception ex) { config.ApiToken = previous; Log($"Token rotation postponed (could not save config): {ex.Message}"); }
+                    }
+
+                    if (result.Commands.Count > 0) Log($"Check-in ok. {result.Commands.Count} pending command(s).");
                     foreach (var cmd in result.Commands)
                         await HandleCommandAsync(config, cmd, allowActions);
 
                     await ShipEventLogsAsync(config);
                     await ShipInstalledSoftwareAsync(config);
                     await ShipUsageAsync(config);
-                    MarkHealthy();
                     if (!_migrationTried) { _migrationTried = true; ServiceMode.MigrateFromUserAgent(); }
+                }
+                else if (result.StatusCode == 401 && result.ErrorCode == "device_retired")
+                {
+                    Log("The dashboard retired or deleted this device. Removing the agent.");
+                    Installer.Deregister();
+                    return;
                 }
                 else if (result.StatusCode == 401)
                 {
-                    // The device was deleted from the dashboard (or its token was
-                    // revoked) — this API token no longer maps to any device.
-                    // Deregister locally so the machine is clean for future re-enrollment.
-                    Log("Server reports this device is no longer enrolled (401). Deregistering and exiting.");
-                    Installer.Deregister();
-                    return;
+                    var now = DateTime.UtcNow;
+                    if (config.FirstUnauthorizedUtc == null)
+                    {
+                        config.FirstUnauthorizedUtc = now.ToString("o");
+                        config.Save();
+                    }
+                    var since = DateTime.Parse(config.FirstUnauthorizedUtc, null, System.Globalization.DateTimeStyles.RoundtripKind);
+                    if (now - since > UnknownTokenGracePeriod)
+                    {
+                        Log($"The server has rejected this device's token continuously since {since:u}. Removing the agent.");
+                        Installer.Deregister();
+                        return;
+                    }
+                    Log($"Check-in rejected (401, {result.ErrorCode ?? "no code"}). Keeping the agent; will retry. Rejected since {since:u}.");
+                    try { await Task.Delay(TimeSpan.FromMinutes(5), ct); } catch (TaskCanceledException) { break; }
+                    continue;
                 }
                 else
                 {

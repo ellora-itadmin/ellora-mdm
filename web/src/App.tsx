@@ -10,6 +10,7 @@ import Alerts from './pages/Alerts';
 import Users from './pages/Users';
 import AuditLog from './pages/AuditLog';
 import ChangePassword from './pages/ChangePassword';
+import Privacy from './pages/Privacy';
 
 const MODULE_PATHS: { key: string; path: string }[] = [
   { key: 'dashboard.view', path: '/' },
@@ -55,6 +56,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/privacy" element={<Privacy />} />
       <Route path="/change-password" element={<AuthOnly><ChangePassword /></AuthOnly>} />
       <Route
         path="/"

@@ -1,8 +1,8 @@
-const { wrap } = require('./db');
+import { wrap } from './db.js';
 
-// Append-only record of who did what in the dashboard. It must never break the action being
-// recorded, so failures are only logged. Never put passwords or tokens in `detail`.
-async function audit(c, action, target, detail, actorOverride) {
+// Append-only record of who did what. It must never break the action being recorded, so
+// failures are only logged. Never put passwords or tokens in `detail`.
+export async function audit(c, action, target, detail, actorOverride) {
   try {
     const user = c.get('user');
     const actor = actorOverride || (user ? { id: user.id, email: user.email } : {});
@@ -20,5 +20,3 @@ async function audit(c, action, target, detail, actorOverride) {
     console.error(JSON.stringify({ level: 'error', msg: 'audit write failed', action, error: String(e && e.message) }));
   }
 }
-
-module.exports = { audit };

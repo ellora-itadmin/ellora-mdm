@@ -59,20 +59,24 @@ internal static class UsageTracker
         [JsonPropertyName("apps")] public Dictionary<string, AppEntry> Apps { get; set; } = new();
     }
 
-    /// <summary>Creates the shared folder and (when elevated) lets every user write to it.</summary>
+    /// <summary>
+    /// Creates the shared folders with locked-down permissions (security audit #9):
+    ///   ElloraMDM\        SYSTEM + Administrators full, Users read only
+    ///   ElloraMDM\bin\    SYSTEM + Administrators full, Users read and run only
+    ///   ElloraMDM\usage\  Users may create files; each user can only change the files they created
+    /// Owner is reset to Administrators, so a folder a user created in advance is taken back.
+    /// </summary>
     public static void EnsureUsageDir()
     {
         try
         {
-            var di = Directory.CreateDirectory(UsageDir);
+            Directory.CreateDirectory(UsageDir);
             if (!Installer.IsElevated) return;
-            var sec = di.GetAccessControl();
-            var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-            sec.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.Modify,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            di.SetAccessControl(sec);
+            FolderSecurity.LockDown(SharedDir, usersCanRead: true);
+            FolderSecurity.LockDown(BinDir, usersCanRead: true);
+            FolderSecurity.DropBox(UsageDir);
         }
-        catch (Exception ex) { AgentCore.Log($"Usage folder setup: {ex.Message}"); }
+        catch (Exception ex) { AgentCore.Log($"Usage folder setup failed: {ex.Message}"); }
     }
 
     private static string FileFor(string user, string date)
@@ -228,6 +232,10 @@ internal static class UsageTracker
             try
             {
                 var d = JsonSerializer.Deserialize<DayData>(File.ReadAllText(f));
+                // A file written by a standard user can only describe that user: the name inside
+                // the file is not trusted, the file's owner is.
+                var owner = FolderSecurity.OwnerUserName(f);
+                if (d != null && owner != null) d.User = owner;
                 if (d != null && keep.Contains(d.Date) && d.Apps.Count > 0) result.Add(d);
                 else if (d != null && string.CompareOrdinal(d.Date, DateTime.Now.AddDays(-3).ToString("yyyy-MM-dd")) < 0)
                     File.Delete(f); // already uploaded long ago

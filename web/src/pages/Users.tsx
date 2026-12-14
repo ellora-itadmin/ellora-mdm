@@ -7,7 +7,7 @@ interface CatalogModule { key: string; label: string; items: { key: string; labe
 
 function generatePassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  const bytes = crypto.getRandomValues(new Uint32Array(12));
+  const bytes = crypto.getRandomValues(new Uint32Array(14));
   return Array.from(bytes, (b) => chars[b % chars.length]).join('');
 }
 
@@ -17,6 +17,7 @@ interface FormState {
   email: string;
   password: string;
   active: boolean;
+  role: 'user' | 'super_admin';
   permissions: string[];
 }
 
@@ -60,13 +61,13 @@ export default function Users() {
   function openNew() {
     setError('');
     setShowPw(true);
-    setForm({ name: '', email: '', password: generatePassword(), active: true, permissions: ['dashboard.view'] });
+    setForm({ name: '', email: '', password: generatePassword(), active: true, role: 'user', permissions: ['dashboard.view'] });
   }
 
   function openEdit(u: any) {
     setError('');
     setShowPw(false);
-    setForm({ id: u.id, name: u.name, email: u.email, password: '', active: u.active, permissions: [...(u.permissions || [])] });
+    setForm({ id: u.id, name: u.name, email: u.email, password: '', active: u.active, role: u.role, permissions: [...(u.permissions || [])] });
   }
 
   async function save(e: React.FormEvent) {
@@ -81,7 +82,7 @@ export default function Users() {
         await api.updateUser(form.id, body);
         if (form.password) setCreated({ email: form.email, password: form.password });
       } else {
-        await api.createUser({ name: form.name, email: form.email, password: form.password, permissions: form.permissions });
+        await api.createUser({ name: form.name, email: form.email, password: form.password, role: form.role, permissions: form.permissions });
         setCreated({ email: form.email, password: form.password });
       }
       setForm(null);
@@ -107,6 +108,15 @@ export default function Users() {
     try {
       await api.updateUser(u.id, { active: !u.active });
       load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  }
+
+  async function unlock(u: any) {
+    try {
+      await api.updateUser(u.id, { unlock: true });
+      setError(`${u.name} can sign in again from every network.`);
     } catch (err: any) {
       setError(err.message);
     }
@@ -166,9 +176,10 @@ export default function Users() {
                   </td>
                   <td style={{ fontSize: 12 }}>{formatIST(u.last_login, 'Never')}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    {u.role !== 'super_admin' && u.id !== me?.id && (
+                    {u.id !== me?.id && (
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="btn btn-sm btn-secondary" onClick={() => openEdit(u)}>Edit access</button>
+                        <button className="btn btn-sm btn-secondary" onClick={() => openEdit(u)}>{u.role === 'super_admin' ? 'Edit' : 'Edit access'}</button>
+                        <button className="btn btn-sm btn-secondary" onClick={() => unlock(u)} title="Clear failed sign-in throttling for this user">Unlock</button>
                         <button className="btn btn-sm btn-secondary" onClick={() => toggleActive(u)}>{u.active ? 'Disable' : 'Enable'}</button>
                         <button className="btn btn-sm btn-secondary" onClick={() => remove(u)}>Delete</button>
                       </div>
@@ -202,7 +213,7 @@ export default function Users() {
                 <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                   <input
                     required={!form.id}
-                    minLength={form.id && !form.password ? undefined : 8}
+                    minLength={form.id && !form.password ? undefined : 10}
                     type={showPw ? 'text' : 'password'}
                     autoComplete="new-password"
                     style={{ flex: 1 }}
@@ -215,7 +226,20 @@ export default function Users() {
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>The user must choose their own password at first sign-in.</p>
               </div>
 
-              <div>
+              {!form.id && (
+                <div>
+                  <label>Role</label>
+                  <select style={{ width: '100%', marginTop: 6 }} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as FormState['role'] })}>
+                    <option value="user">User (chosen modules only)</option>
+                    <option value="super_admin">Super admin (everything, including users and updates)</option>
+                  </select>
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                    Keep a second super admin as a break-glass account, so the fleet never depends on a single sign-in.
+                  </p>
+                </div>
+              )}
+
+              {form.role !== 'super_admin' && <div>
                 <label>Module access (tick a module to select all its sub-modules)</label>
                 <div style={{ marginTop: 6, border: '1px solid var(--border)', borderRadius: 8, maxHeight: 330, overflowY: 'auto' }}>
                   {catalog.map((m, i) => {
@@ -245,7 +269,7 @@ export default function Users() {
                   })}
                   {catalog.length === 0 && <p style={{ padding: 12, fontSize: 13, color: 'var(--text-muted)' }}>Loading modules...</p>}
                 </div>
-              </div>
+              </div>}
               {form.id && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
                   <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
